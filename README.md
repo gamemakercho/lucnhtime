@@ -2,6 +2,10 @@
 
 제공된 스프라이트로 조립한 한국어 세로형 배식 게임입니다. 흰 윤곽 수만큼 밥·국·반찬을 눌러 60초 동안 식판을 완성합니다.
 
+## 까만 누렁이
+
+첫 식판 이후 새 식판을 열 때마다 2% 확률로 까만 누렁이가 등장합니다. 한 게임에 한 번 등장하며, 밥·국·반찬 5개씩을 모두 주면 특별 보너스 100점을 받습니다. 추가 음식은 감점이나 득점 없이 위로 쌓입니다.
+
 ## 콤보 업데이트
 
 - 밥·국·반찬은 각각 최대 5개입니다. 학생별 총량 범위에서 총량을 먼저 뽑고, 그 합을 만드는 주문을 무작위로 고릅니다.
@@ -10,7 +14,7 @@
 
 ## GitHub에 올리기
 
-1. `LunchRush-Combo-GitHub.zip`을 풀고 파일을 기존 게임 저장소의 최상위에 복사합니다. `index.html`, `.nojekyll`, `assets/`가 같은 위치에 있어야 합니다. GitHub Desktop에서 변경 내용을 커밋한 뒤 **Push origin**을 누릅니다. [GitHub Desktop 커밋 안내](https://docs.github.com/en/desktop/making-changes-in-a-branch/committing-and-reviewing-changes-to-your-project-in-github-desktop)
+1. GitHub Desktop에서 이 저장소의 `main`에 변경 내용을 커밋한 뒤 **Push origin**을 누릅니다. [GitHub Desktop 커밋 안내](https://docs.github.com/en/desktop/making-changes-in-a-branch/committing-and-reviewing-changes-to-your-project-in-github-desktop)
 2. 게임을 웹에서 실행하려면 저장소의 **Settings → Pages**에서 **Deploy from a branch**를 선택하고, 업로드한 브랜치(보통 `main`)와 **`/(root)`**를 지정한 뒤 **Save**를 누릅니다. [GitHub Pages 설정 안내](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
 3. 배포가 완료되면 **Settings → Pages → Visit site**에서 게임을 엽니다. `LunchRush`라는 이름의 프로젝트 저장소라면 기본 주소 형식은 `https://사용자명.github.io/LunchRush/`입니다. GitHub Pages에서는 브라우저가 정적 파일을 로드하므로 Node.js를 따로 실행할 필요가 없습니다. [GitHub Pages 사이트 만들기](https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site)
 
@@ -32,7 +36,7 @@ node serve.mjs
 node test.mjs
 ```
 
-규칙 테스트 7개가 통과했습니다. 배포용 코드의 주문 조합, 학생 등장 순서, 3·4·5층 좌표, 보너스 기준과 상한, 초과 입력, 종료 직전 정산과 재도전을 테스트합니다.
+규칙 테스트는 일반 주문과 콤보, 누렁이 등장 확률과 대기열, 추가 음식, 완료 보너스, 종료 직전 정산과 재도전을 확인합니다.
 
 | 시나리오 | 확인 결과 |
 | --- | --- |
@@ -40,5 +44,6 @@ node test.mjs
 | 초과 입력과 식판 완성 | 여섯 번째 국에 빨간 ×와 학생 표정이 표시됐습니다. 630ms에 60점에서 10점으로 한 번만 내려갔고, 800ms부터 입력이 재개됐습니다. 해당 식판에는 기본 완성 점수만 반영됐습니다. |
 | 콤보와 결과 | 세 번째 깨끗한 식판의 11인분에 190점이 반영됐습니다. 콤보 안내 중에도 다음 학생에게 배식했고, 결과에 최고 연속 3판이 표시됐습니다. |
 | 마감과 재도전 | 59.95초에 접수된 낙하와 초과 감점이 정산됐고, 60.00초부터 새 입력이 거부됐습니다. 재도전 시 점수, 콤보, 잠금 상태가 초기화됐습니다. |
+| 까만 누렁이 | 360×640 화면에서 등장 안내와 버튼 영역을 확인했습니다. 밥 22회 입력은 정량 5개와 추가 17개로 처리됐고, 3연속 완성 시 330점이 한 번 반영됐습니다. 다음 학생은 대기열 순서를 이어갔습니다. |
 
 Windows Chrome에서 모바일 화면과 두 손가락 입력을 에뮬레이션했습니다. Node 정적 서버 응답은 Windows 명명 파이프를 거쳐 Chrome에 전달했고, GitHub Pages 형식의 저장소 경로에서도 게임 시작과 착지를 확인했습니다.

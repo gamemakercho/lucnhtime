@@ -1,10 +1,19 @@
-import { EXIT_MS, HAND_MS, IMPACT_MS, OVERFLOW_CHARGE_MS, OVERFLOW_FALL_MS } from './game-state.mjs';
+import {
+  EXIT_MS, HAND_MS, IMPACT_MS, OVERFLOW_CHARGE_MS, OVERFLOW_FALL_MS, VISITOR_ARRIVAL_MS, VISITOR_BONUS,
+} from './game-state.mjs';
 
 const assets = new URL('./assets/', import.meta.url);
 const RESULT_COOK = 'ending/cook_tired.png';
 const toolsByColumn = ['paddle', 'ladle', 'tongs'];
 const hudFont = '700 34px Arial, sans-serif';
 const numberFormat = new Intl.NumberFormat('ko-KR');
+const arrivalOutline = [
+  [126, 109], [156, 102], [148, 83], [183, 95], [198, 78], [219, 96],
+  [282, 89], [316, 96], [387, 89], [423, 96], [497, 92], [521, 79], [534, 95],
+  [573, 83], [565, 104], [598, 112], [577, 127], [589, 146], [549, 142],
+  [524, 153], [472, 146], [399, 153], [368, 169], [366, 149], [309, 153],
+  [255, 146], [213, 154], [183, 144], [142, 149], [151, 132],
+];
 
 function assetUrl(path) {
   return new URL(path, assets).href;
@@ -38,10 +47,11 @@ export async function loadScene(canvas) {
     frames[name] = { ...bounds, sheet: `reactions/${reactions.sheet}` };
   }
   const sheetPaths = [...new Set(Object.values(frames).map(frame => frame.sheet))];
-  const [background, , overflowCross, loadedSheets] = await Promise.all([
+  const [background, , overflowCross, visitor, loadedSheets] = await Promise.all([
     loadImage(layout.background),
     loadImage(RESULT_COOK),
     loadImage('reactions/overflow_x.png'),
+    loadImage('visitors/kkaman_nureongi.png'),
     Promise.all(sheetPaths.map(async path => [path, await loadImage(path)])),
   ]);
   const sheets = new Map(loadedSheets);
@@ -104,6 +114,31 @@ export async function loadScene(canvas) {
     context.fillText(`연속 ${streak}판! +${bonus}`, 360, 870, 246);
   }
 
+  function drawVisitorMessage(game) {
+    const showBonus = game.visitorBonusAt !== null;
+    if (!showBonus && (!game.order.visitor || game.time - game.order.enteredAt >= VISITOR_ARRIVAL_MS)) return;
+
+    context.fillStyle = '#fff1b9';
+    if (showBonus) {
+      context.fillRect(193, 91, 334, 68);
+    } else {
+      context.beginPath();
+      context.moveTo(...arrivalOutline[0]);
+      for (const point of arrivalOutline.slice(1)) context.lineTo(...point);
+      context.closePath();
+      context.fill();
+      context.lineJoin = 'round';
+      context.lineWidth = 7;
+      context.strokeStyle = '#34252a';
+      context.stroke();
+    }
+    context.fillStyle = '#34252a';
+    context.font = `800 ${showBonus ? 38 : 32}px "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif`;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText(showBonus ? `보너스 ${VISITOR_BONUS}점!` : '까만 누렁이가 나타났다!', 360, showBonus ? 127 : 119, 400);
+  }
+
   function drawHud(secondsLeft, score) {
     frame('timer_hud', ...layout.hudRects[0]);
     frame('score_hud', ...layout.hudRects[1]);
@@ -126,13 +161,14 @@ export async function loadScene(canvas) {
     const overflowAge = overflow ? time - overflow.startedAt : -1;
 
     context.save();
-    if (order.exitAt != null && time >= order.exitAt) {
+    if (!order.visitor && order.exitAt != null && time >= order.exitAt) {
       const progress = Math.min((time - order.exitAt) / EXIT_MS, 1);
       if (reducedMotion) context.globalAlpha = 1 - progress;
       else context.translate(width * progress * (2 - progress), 0);
     }
     const disappointed = overflowAge >= OVERFLOW_FALL_MS && overflowAge < OVERFLOW_CHARGE_MS;
-    frame(disappointed ? `${order.student}_disappointed` : order.student, ...layout.studentRect);
+    if (order.visitor) context.drawImage(visitor, 48, 172, 624, 724);
+    else frame(disappointed ? `${order.student}_disappointed` : order.student, ...layout.studentRect);
 
     for (const [column, food] of layout.columns.entries()) {
       order.slots[column].forEach((state, slot) => {
@@ -143,6 +179,11 @@ export async function loadScene(canvas) {
       order.slots[column].forEach((state, slot) => {
         if (state === 'landed') slotFrame(`${food}_land`, geometry, column, slot);
       });
+      if (order.visitor) {
+        const first = order.slots[column].length;
+        const last = first + order.visibleExtrasLanded[column];
+        for (let slot = first; slot < last; slot++) slotFrame(`${food}_fall`, geometry, column, slot);
+      }
     }
 
     for (const fall of game.falls) {
@@ -203,6 +244,7 @@ export async function loadScene(canvas) {
       }
     });
     drawHud(game.secondsLeft, game.score);
+    drawVisitorMessage(game);
     if (game.combo) drawCombo(game.combo);
   }
 
