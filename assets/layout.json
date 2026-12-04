@@ -20,10 +20,6 @@
     360,
     594
   ],
-  "slotBaselineY": 813,
-  "slotWidth": 175,
-  "slotHeight": 108,
-  "slotPitchY": 114,
   "spawnCenterY": -60,
   "queueRects": [
     [
@@ -98,11 +94,6 @@
       221,
       66
     ]
-  ],
-  "slotCenterYBottomFirst": [
-    759,
-    645,
-    531
   ],
   "paintOrder": [
     "background",

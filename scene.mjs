@@ -1,4 +1,4 @@
-import { EXIT_MS, HAND_MS, IMPACT_MS } from './game-state.mjs';
+import { EXIT_MS, HAND_MS, IMPACT_MS, OVERFLOW_CHARGE_MS, OVERFLOW_FALL_MS } from './game-state.mjs';
 
 const assets = new URL('./assets/', import.meta.url);
 const RESULT_COOK = 'ending/cook_tired.png';
@@ -27,33 +27,81 @@ export async function loadScene(canvas) {
   const context = canvas.getContext('2d', { alpha: false });
   if (!context) throw new Error('Canvas 2D is unavailable');
 
-  const [layout, atlas, resultLayout] = await Promise.all([
+  const [layout, atlas, resultLayout, reactions] = await Promise.all([
     loadJson('layout.json'),
     loadJson('atlas.json'),
     loadJson('ending/result_layout.json'),
+    loadJson('reactions/frames.json'),
   ]);
-  const sheetPaths = [...new Set(Object.values(atlas.frames).map(frame => frame.sheet))];
-  const [background, , loadedSheets] = await Promise.all([
+  const frames = { ...atlas.frames };
+  for (const [name, bounds] of Object.entries(reactions.frames)) {
+    frames[name] = { ...bounds, sheet: `reactions/${reactions.sheet}` };
+  }
+  const sheetPaths = [...new Set(Object.values(frames).map(frame => frame.sheet))];
+  const [background, , overflowCross, loadedSheets] = await Promise.all([
     loadImage(layout.background),
     loadImage(RESULT_COOK),
+    loadImage('reactions/overflow_x.png'),
     Promise.all(sheetPaths.map(async path => [path, await loadImage(path)])),
   ]);
   const sheets = new Map(loadedSheets);
   const [width, height] = layout.canvas;
-  const { slotWidth, slotHeight, columnCentersX, slotCenterYBottomFirst } = layout;
+  const { columnCentersX, spawnCenterY } = layout;
 
   function frame(name, left, top, destWidth, destHeight) {
-    const { sheet, x, y, w, h } = atlas.frames[name];
+    const { sheet, x, y, w, h } = frames[name];
     context.drawImage(sheets.get(sheet), x, y, w, h, left, top, destWidth, destHeight);
   }
 
   function anchoredFrame(name, x, y, destWidth, destHeight) {
-    const [pivotX, pivotY] = atlas.frames[name].pivot;
+    const [pivotX, pivotY] = frames[name].pivot;
     frame(name, x - destWidth * pivotX, y - destHeight * pivotY, destWidth, destHeight);
   }
 
-  function slotFrame(name, column, slot) {
-    anchoredFrame(name, columnCentersX[column], slotCenterYBottomFirst[slot], slotWidth, slotHeight);
+  function centerY(geometry, slot) {
+    return geometry.bottomCenter - slot * geometry.pitch;
+  }
+
+  function slotFrame(name, geometry, column, slot) {
+    anchoredFrame(name, columnCentersX[column], centerY(geometry, slot), geometry.width, geometry.height);
+  }
+
+  function drawOverflow(overflow, age, geometry, reducedMotion) {
+    const { column, slot, loss } = overflow;
+    const x = columnCentersX[column];
+    const y = centerY(geometry, slot);
+    if (age < OVERFLOW_CHARGE_MS) {
+      const progress = Math.min(age / OVERFLOW_FALL_MS, 1);
+      const fallY = spawnCenterY + (y - spawnCenterY) * progress ** 2;
+      const pulsing = progress === 1 && !reducedMotion;
+      const pulsePhase = (age - OVERFLOW_FALL_MS) / (OVERFLOW_CHARGE_MS - OVERFLOW_FALL_MS);
+      context.save();
+      if (pulsing) context.globalAlpha *= 0.72 + 0.28 * Math.cos(4 * Math.PI * pulsePhase);
+      anchoredFrame(`${layout.columns[column]}_fall`, x, fallY, geometry.width, geometry.height);
+      context.restore();
+      if (progress === 1) context.drawImage(overflowCross, x - 29, y - 29, 58, 58);
+    } else if (loss !== null) {
+      const label = loss === 0 ? '0점' : `−${loss}`;
+      context.font = '800 34px "Malgun Gothic", system-ui, sans-serif';
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.strokeStyle = '#23322f';
+      context.lineWidth = 6;
+      context.lineJoin = 'round';
+      context.strokeText(label, x, y - 8);
+      context.fillStyle = '#ff8b82';
+      context.fillText(label, x, y - 8);
+    }
+  }
+
+  function drawCombo({ streak, bonus }) {
+    context.fillStyle = '#183c36';
+    context.fillRect(225, 835, 270, 68);
+    context.fillStyle = '#fff3b4';
+    context.font = '800 29px "Malgun Gothic", system-ui, sans-serif';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText(`연속 ${streak}판! +${bonus}`, 360, 870, 246);
   }
 
   function drawHud(secondsLeft, score) {
@@ -72,8 +120,10 @@ export async function loadScene(canvas) {
   }
 
   function drawOrder(game, reducedMotion) {
-    const { order, time } = game;
+    const { order, time, overflow } = game;
     if (!order) return;
+    const { geometry } = order;
+    const overflowAge = overflow ? time - overflow.startedAt : -1;
 
     context.save();
     if (order.exitAt != null && time >= order.exitAt) {
@@ -81,16 +131,17 @@ export async function loadScene(canvas) {
       if (reducedMotion) context.globalAlpha = 1 - progress;
       else context.translate(width * progress * (2 - progress), 0);
     }
-    frame(order.student, ...layout.studentRect);
+    const disappointed = overflowAge >= OVERFLOW_FALL_MS && overflowAge < OVERFLOW_CHARGE_MS;
+    frame(disappointed ? `${order.student}_disappointed` : order.student, ...layout.studentRect);
 
     for (const [column, food] of layout.columns.entries()) {
       order.slots[column].forEach((state, slot) => {
-        if (state !== 'landed') slotFrame(`${food}_target`, column, slot);
+        if (state !== 'landed') slotFrame(`${food}_target`, geometry, column, slot);
       });
     }
     for (const [column, food] of layout.columns.entries()) {
       order.slots[column].forEach((state, slot) => {
-        if (state === 'landed') slotFrame(`${food}_land`, column, slot);
+        if (state === 'landed') slotFrame(`${food}_land`, geometry, column, slot);
       });
     }
 
@@ -98,12 +149,12 @@ export async function loadScene(canvas) {
       if (fall.orderId !== order.id) continue;
       const progress = Math.max(0, Math.min((time - fall.startedAt) / (fall.landsAt - fall.startedAt), 1));
       const x = columnCentersX[fall.column];
-      const y = layout.spawnCenterY + (slotCenterYBottomFirst[fall.slot] - layout.spawnCenterY) * progress ** 2;
+      const y = spawnCenterY + (centerY(geometry, fall.slot) - spawnCenterY) * progress ** 2;
       if (!reducedMotion) {
         const trail = atlas.animations.fallTrail[Math.min(2, Math.floor(progress * 3))];
-        anchoredFrame(trail, x, y - 83, slotWidth, slotHeight);
+        anchoredFrame(trail, x, y - geometry.height * 0.77, geometry.width, geometry.height);
       }
-      anchoredFrame(`${layout.columns[fall.column]}_fall`, x, y, slotWidth, slotHeight);
+      anchoredFrame(`${layout.columns[fall.column]}_fall`, x, y, geometry.width, geometry.height);
     }
 
     for (const impact of game.impacts) {
@@ -111,9 +162,10 @@ export async function loadScene(canvas) {
       const duration = reducedMotion ? IMPACT_MS / 3 : IMPACT_MS;
       if (age >= 0 && age < duration) {
         const effect = atlas.animations.impact[Math.floor(age * 3 / IMPACT_MS)];
-        slotFrame(effect, impact.column, impact.slot);
+        slotFrame(effect, geometry, impact.column, impact.slot);
       }
     }
+    if (overflow) drawOverflow(overflow, overflowAge, geometry, reducedMotion);
     context.restore();
   }
 
@@ -145,8 +197,13 @@ export async function loadScene(canvas) {
     layout.columns.forEach((food, index) => {
       const state = pressed[index] ? 'down' : 'idle';
       frame(`${food}_${state}`, ...layout.buttonRects[index]);
+      if (game.overflow) {
+        context.fillStyle = '#34413f66';
+        context.fillRect(...layout.buttonRects[index]);
+      }
     });
     drawHud(game.secondsLeft, game.score);
+    if (game.combo) drawCombo(game.combo);
   }
 
   return { layout, resultLayout, cookUrl: assetUrl(RESULT_COOK), draw };

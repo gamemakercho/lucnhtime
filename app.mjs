@@ -39,6 +39,8 @@ function positionInterface() {
   place(byId('score-row'), resultLayout.scoreAnchor);
   place(byId('tray-label'), resultLayout.trayLabelAnchor);
   place(byId('tray-row'), resultLayout.trayCountAnchor);
+  place(byId('streak-label'), resultLayout.streakLabelAnchor);
+  place(byId('streak-row'), resultLayout.streakCountAnchor);
   place(byId('result-cook'), resultLayout.cookRect);
   place(byId('retry-button'), resultLayout.retryRect);
   byId('result-title').textContent = resultLayout.title;
@@ -85,6 +87,7 @@ function syncInterface() {
   if (game.phase === 'result') {
     byId('result-score').textContent = scoreFormat.format(game.score);
     byId('result-trays').textContent = scoreFormat.format(game.completedTrays);
+    byId('result-streak').textContent = scoreFormat.format(game.bestStreak);
     fitScore();
     byId('result-title').focus({ preventScroll: true });
   } else if (game.phase === 'paused' && !document.hidden) {

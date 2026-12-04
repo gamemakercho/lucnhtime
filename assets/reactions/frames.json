@@ -1,0 +1,45 @@
+{
+  "sheet": "students_disappointed.png",
+  "frames": {
+    "athlete_disappointed": {
+      "x": 0,
+      "y": 0,
+      "w": 660,
+      "h": 850,
+      "pivot": [
+        0.5,
+        1
+      ]
+    },
+    "ribbon_disappointed": {
+      "x": 660,
+      "y": 0,
+      "w": 660,
+      "h": 850,
+      "pivot": [
+        0.5,
+        1
+      ]
+    },
+    "glasses_disappointed": {
+      "x": 0,
+      "y": 850,
+      "w": 660,
+      "h": 850,
+      "pivot": [
+        0.5,
+        1
+      ]
+    },
+    "green_disappointed": {
+      "x": 660,
+      "y": 850,
+      "w": 660,
+      "h": 850,
+      "pivot": [
+        0.5,
+        1
+      ]
+    }
+  }
+}
