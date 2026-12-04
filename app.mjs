@@ -1,0 +1,232 @@
+import { LunchRushGame } from './game-state.mjs';
+import { loadScene } from './scene.mjs';
+
+const byId = (id) => document.getElementById(id);
+const stage = byId('stage');
+const canvas = byId('scene');
+const controls = byId('food-controls');
+const foodButtons = [...controls.querySelectorAll('button')];
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const scoreFormat = new Intl.NumberFormat('ko-KR');
+const arrows = ['ArrowLeft', 'ArrowDown', 'ArrowRight'];
+const pointers = new Map();
+const flashes = [null, null, null];
+const pressDuration = 75;
+
+export const game = new LunchRushGame();
+let scene;
+let animationFrame = null;
+let displayedOrder;
+
+function place(element, [x, y, width, height]) {
+  const [logicalWidth, logicalHeight] = scene.layout.canvas;
+  element.style.left = `${x / logicalWidth * 100}%`;
+  element.style.top = `${y / logicalHeight * 100}%`;
+  if (width !== undefined) element.style.width = `${width / logicalWidth * 100}%`;
+  if (height !== undefined) element.style.height = `${height / logicalHeight * 100}%`;
+}
+
+function positionInterface() {
+  const { layout, resultLayout } = scene;
+  const colors = resultLayout.colors;
+  stage.style.setProperty('--paper', colors.paper);
+  stage.style.setProperty('--ink', colors.ink);
+  stage.style.setProperty('--action', colors.button);
+  stage.style.setProperty('--rule', colors.rule);
+  foodButtons.forEach((button, index) => place(button, layout.buttonRects[index]));
+  place(byId('result-title'), resultLayout.titleAnchor);
+  place(byId('score-label'), resultLayout.scoreLabelAnchor);
+  place(byId('score-row'), resultLayout.scoreAnchor);
+  place(byId('tray-label'), resultLayout.trayLabelAnchor);
+  place(byId('tray-row'), resultLayout.trayCountAnchor);
+  place(byId('result-cook'), resultLayout.cookRect);
+  place(byId('retry-button'), resultLayout.retryRect);
+  byId('result-title').textContent = resultLayout.title;
+  byId('score-unit').textContent = resultLayout.scoreUnit;
+  byId('retry-button').textContent = resultLayout.retryLabel;
+  byId('result-cook').src = scene.cookUrl;
+}
+
+function fitScore() {
+  const row = byId('score-row');
+  const value = byId('result-score');
+  value.style.removeProperty('--score-size');
+  const unit = byId('score-unit');
+  const gap = parseFloat(getComputedStyle(row).columnGap);
+  const available = row.clientWidth - unit.getBoundingClientRect().width - gap;
+  const width = value.getBoundingClientRect().width;
+  if (available > 0 && width > available) {
+    const baseSize = parseFloat(getComputedStyle(value).fontSize);
+    value.style.setProperty('--score-size', `${Math.floor(baseSize * available / width * 10) / 10}px`);
+  }
+}
+
+function cancelPresses() {
+  pointers.clear();
+  flashes.fill(null);
+}
+
+function syncInterface() {
+  if (displayedOrder !== game.order?.id) {
+    displayedOrder = game.order?.id;
+    cancelPresses();
+  }
+  if (stage.dataset.phase === game.phase) return;
+  stage.dataset.phase = game.phase;
+  cancelPresses();
+
+  byId('loading-screen').hidden = true;
+  byId('ready-screen').hidden = game.phase !== 'ready';
+  byId('pause-screen').hidden = game.phase !== 'paused';
+  byId('result-screen').hidden = game.phase !== 'result';
+  controls.hidden = game.phase !== 'playing';
+  canvas.hidden = game.phase === 'result';
+
+  if (game.phase === 'result') {
+    byId('result-score').textContent = scoreFormat.format(game.score);
+    byId('result-trays').textContent = scoreFormat.format(game.completedTrays);
+    fitScore();
+    byId('result-title').focus({ preventScroll: true });
+  } else if (game.phase === 'paused' && !document.hidden) {
+    byId('continue-button').focus({ preventScroll: true });
+  }
+}
+
+function draw() {
+  syncInterface();
+  if (game.phase !== 'result') {
+    const now = performance.now();
+    const pressed = flashes.map((flash) => Boolean(flash && flash.until > now));
+    scene.draw(game, { pressed, reducedMotion: reduceMotion.matches });
+  }
+}
+
+function scheduleFrame() {
+  if (animationFrame === null && (game.phase === 'playing' || game.phase === 'settling')) {
+    animationFrame = requestAnimationFrame(() => {
+      animationFrame = null;
+      game.update(performance.now());
+      draw();
+      scheduleFrame();
+    });
+  }
+}
+
+function serve(column, source) {
+  if (!scene || document.hidden || game.phase !== 'playing') return;
+  const now = performance.now();
+  const outcome = game.serve(column, now);
+  syncInterface();
+  if (outcome === 'served' || outcome === 'mistake') {
+    flashes[column] = { source, until: now + pressDuration };
+  }
+  draw();
+  scheduleFrame();
+}
+
+function begin() {
+  if (!scene || document.hidden || (game.phase !== 'ready' && game.phase !== 'result')) return;
+  cancelPresses();
+  game.start(performance.now());
+  draw();
+  stage.focus({ preventScroll: true });
+  scheduleFrame();
+}
+
+function pauseIfRunning() {
+  if (!scene) return;
+  game.pause(performance.now());
+  if (animationFrame !== null) {
+    cancelAnimationFrame(animationFrame);
+    animationFrame = null;
+  }
+  draw();
+}
+
+function finishPointer(event) {
+  const column = pointers.get(event.pointerId);
+  pointers.delete(event.pointerId);
+  if (event.type !== 'pointerup' && flashes[column]?.source === event.pointerId) {
+    flashes[column] = null;
+    draw();
+  }
+}
+
+foodButtons.forEach((button, column) => {
+  button.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || pointers.has(event.pointerId) || game.phase !== 'playing') return;
+    event.preventDefault();
+    pointers.set(event.pointerId, column);
+    button.setPointerCapture(event.pointerId);
+    serve(column, event.pointerId);
+  });
+  button.addEventListener('lostpointercapture', finishPointer);
+  button.addEventListener('click', (event) => {
+    if (event.detail === 0 && !event.pointerType) serve(column, 'activation');
+  });
+});
+
+window.addEventListener('pointerup', finishPointer);
+window.addEventListener('pointercancel', finishPointer);
+window.addEventListener('keydown', (event) => {
+  let column = arrows.indexOf(event.key);
+  if (column < 0 && (event.key === 'Enter' || event.key === ' ')) {
+    column = foodButtons.indexOf(event.target);
+  }
+  if (column < 0) return;
+  event.preventDefault();
+  if (!event.repeat) serve(column, event.code);
+});
+window.addEventListener('blur', () => {
+  if (!scene) return;
+  cancelPresses();
+  draw();
+});
+window.addEventListener('pagehide', pauseIfRunning);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    pauseIfRunning();
+  } else if (scene && game.phase === 'paused') {
+    byId('continue-button').focus({ preventScroll: true });
+    draw();
+  }
+});
+
+function redrawLayout() {
+  if (!scene) return;
+  if (game.phase === 'result') fitScore();
+  else draw();
+}
+
+new ResizeObserver(redrawLayout).observe(stage);
+reduceMotion.addEventListener('change', redrawLayout);
+byId('start-button').addEventListener('click', begin);
+byId('retry-button').addEventListener('click', begin);
+byId('continue-button').addEventListener('click', () => {
+  if (!scene || document.hidden || game.phase !== 'paused') return;
+  game.resume(performance.now());
+  draw();
+  stage.focus({ preventScroll: true });
+  scheduleFrame();
+});
+
+async function prepare() {
+  stage.dataset.phase = 'loading';
+  byId('load-status').textContent = '급식실을 준비하는 중…';
+  byId('load-retry').hidden = true;
+  try {
+    scene = await loadScene(canvas);
+    positionInterface();
+    draw();
+  } catch (error) {
+    scene = undefined;
+    console.error(error);
+    byId('loading-screen').hidden = false;
+    stage.dataset.phase = 'error';
+    byId('load-status').textContent = '급식실을 불러오지 못했어요.';
+    byId('load-retry').hidden = false;
+  }
+}
+
+byId('load-retry').addEventListener('click', prepare);
+prepare();

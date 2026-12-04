@@ -1,0 +1,53 @@
+{
+  "canvas": [
+    720,
+    1280
+  ],
+  "colors": {
+    "paper": "#f6f1df",
+    "ink": "#183c36",
+    "button": "#245448",
+    "rule": "#98a394"
+  },
+  "title": "점심시간 끝!",
+  "titleAnchor": [
+    44,
+    104
+  ],
+  "scoreLabelAnchor": [
+    48,
+    251
+  ],
+  "scoreAnchor": [
+    46,
+    354
+  ],
+  "scoreUnit": "점",
+  "scoreUnitPlacement": "after measured numeric text, 14 px gap; scale score to fit content width 624",
+  "cookRect": [
+    267,
+    461,
+    403,
+    575
+  ],
+  "cookFit": "contain bottom right",
+  "trayLabelAnchor": [
+    48,
+    629
+  ],
+  "trayCountAnchor": [
+    48,
+    704
+  ],
+  "retryRect": [
+    48,
+    1108,
+    624,
+    116
+  ],
+  "retryLabel": "다시 배식하기",
+  "exampleOnly": {
+    "score": 1240,
+    "completedTrays": 11
+  }
+}

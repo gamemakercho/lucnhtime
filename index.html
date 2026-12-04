@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#263b35">
+  <title>급식실 타이쿤</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="device-screen" aria-label="급식실 타이쿤">
+    <div class="game-area">
+      <div id="stage" class="stage" data-phase="loading" tabindex="-1">
+        <canvas id="scene" width="720" height="1280" aria-label="급식실 배식 화면"></canvas>
+        <div id="food-controls" class="game-layer" role="group" aria-label="배식 버튼" hidden>
+          <button class="food-button" type="button" data-column="0" aria-label="밥" aria-keyshortcuts="ArrowLeft"></button>
+          <button class="food-button" type="button" data-column="1" aria-label="국" aria-keyshortcuts="ArrowDown"></button>
+          <button class="food-button" type="button" data-column="2" aria-label="반찬" aria-keyshortcuts="ArrowRight"></button>
+        </div>
+        <section id="loading-screen" class="game-layer modal loading-screen" aria-label="게임 불러오기">
+          <div class="notice">
+            <p id="load-status" role="status">급식실을 준비하는 중…</p>
+            <button id="load-retry" class="action" type="button" hidden>다시 시도</button>
+          </div>
+        </section>
+        <section id="ready-screen" class="game-layer modal ready-screen" aria-labelledby="game-title" hidden>
+          <div class="ready-content">
+            <h1 id="game-title">급식실 타이쿤</h1>
+            <p>흰 테두리 수만큼 밥·국·반찬을 눌러요.</p>
+            <button id="start-button" class="action" type="button">배식 시작</button>
+          </div>
+        </section>
+        <section id="pause-screen" class="game-layer modal pause-screen" aria-labelledby="pause-title" hidden>
+          <div class="notice">
+            <h2 id="pause-title">일시 정지</h2>
+            <button id="continue-button" class="action" type="button">계속하기</button>
+          </div>
+        </section>
+        <section id="result-screen" class="game-layer result-screen" aria-labelledby="result-title" hidden>
+          <h2 id="result-title" class="result-anchor result-title" tabindex="-1">점심시간 끝!</h2>
+          <div class="result-rule title-rule" aria-hidden="true"></div>
+          <p id="score-label" class="result-anchor result-label">최종 점수</p>
+          <p id="score-row" class="result-anchor score-row">
+            <strong id="result-score" class="score-value">0</strong><span id="score-unit" class="score-unit">점</span>
+          </p>
+          <div class="result-rule score-rule" aria-hidden="true"></div>
+          <img id="result-cook" class="result-anchor cook" alt="의자에 앉아 수건으로 땀을 닦으며 국자를 든 조리사" draggable="false">
+          <p id="tray-label" class="result-anchor result-label">완성한 식판</p>
+          <p id="tray-row" class="result-anchor tray-row"><strong id="result-trays">0</strong>판</p>
+          <div class="result-rule retry-rule" aria-hidden="true"></div>
+          <button id="retry-button" class="result-anchor action" type="button">다시 배식하기</button>
+        </section>
+      </div>
+    </div>
+  </main>
+  <script type="module">
+    import('./app.mjs').catch(() => {
+      document.getElementById('stage').dataset.phase = 'error';
+      document.getElementById('load-status').textContent = '급식실을 불러오지 못했어요.';
+      const retry = document.getElementById('load-retry');
+      retry.hidden = false;
+      retry.addEventListener('click', () => location.reload(), { once: true });
+    });
+  </script>
+</body>
+</html>

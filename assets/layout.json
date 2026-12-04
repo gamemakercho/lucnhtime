@@ -1,0 +1,119 @@
+{
+  "canvas": [
+    720,
+    1280
+  ],
+  "background": "background/cafeteria.png",
+  "studentRect": [
+    20,
+    74,
+    680,
+    846
+  ],
+  "columns": [
+    "rice",
+    "soup",
+    "omelet"
+  ],
+  "columnCentersX": [
+    126,
+    360,
+    594
+  ],
+  "slotBaselineY": 813,
+  "slotWidth": 175,
+  "slotHeight": 108,
+  "slotPitchY": 114,
+  "spawnCenterY": -60,
+  "queueRects": [
+    [
+      118,
+      275,
+      103,
+      155
+    ],
+    [
+      65,
+      300,
+      123,
+      176
+    ],
+    [
+      3,
+      337,
+      158,
+      229
+    ]
+  ],
+  "panRects": [
+    [
+      2,
+      930,
+      236,
+      172
+    ],
+    [
+      242,
+      930,
+      236,
+      172
+    ],
+    [
+      482,
+      930,
+      236,
+      172
+    ]
+  ],
+  "buttonRects": [
+    [
+      2,
+      1111,
+      236,
+      164
+    ],
+    [
+      242,
+      1111,
+      236,
+      164
+    ],
+    [
+      482,
+      1111,
+      236,
+      164
+    ]
+  ],
+  "hudRects": [
+    [
+      8,
+      8,
+      221,
+      66
+    ],
+    [
+      491,
+      8,
+      221,
+      66
+    ]
+  ],
+  "slotCenterYBottomFirst": [
+    759,
+    645,
+    531
+  ],
+  "paintOrder": [
+    "background",
+    "queue",
+    "student",
+    "targets",
+    "landedFood",
+    "fallingFoodAndFX",
+    "pans",
+    "hands",
+    "buttons",
+    "hud"
+  ]
+}
