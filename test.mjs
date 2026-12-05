@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import {
   COMBO_MS, DURATION_MS, EXIT_MS, FALL_MS, LunchRushGame, ORDER_RANGES,
   OVERFLOW_CHARGE_MS, OVERFLOW_LOCK_MS, TRAY_HOLD_MS, VISITOR_BONUS_MS, VISITOR_HOLD_MS,
-  sampleOrder, slotGeometry, visibleSlotCount,
+  SLOT_GEOMETRY, chooseStudent, sampleOrder, visibleSlotCount, visitorChance,
 } from './game-state.mjs';
 
 function start(amounts, visitorRandom = () => 0.5) {
@@ -13,58 +13,78 @@ function start(amounts, visitorRandom = () => 0.5) {
 }
 
 function finishTray(game, now) {
+  const { visitor } = game.order;
   for (const [column, row] of game.order.slots.entries()) {
     for (const slot of row) if (slot === 'empty') assert.equal(game.serve(column, now), 'served');
   }
-  assert.equal(game.serve(0, now), null);
+  if (!visitor) assert.equal(game.serve(0, now), null);
   game.update(now + FALL_MS);
-  const next = now + FALL_MS + TRAY_HOLD_MS + EXIT_MS;
+  const next = now + FALL_MS + (visitor ? VISITOR_HOLD_MS : TRAY_HOLD_MS + EXIT_MS);
   game.update(next);
   return next;
 }
 
-test('every combination is available for each character total, including both endpoints', () => {
+test('every permitted total and split is available at each difficulty boundary', () => {
   for (const [student, [min, max]] of Object.entries(ORDER_RANGES)) {
-    for (let total = min; total <= max; total++) {
-      const expected = [];
-      for (let rice = 1; rice <= 5; rice++) {
-        for (let soup = 1; soup <= 5; soup++) {
-          const side = total - rice - soup;
-          if (side >= 1 && side <= 5) expected.push([rice, soup, side]);
+    for (const [turn, cap] of [[1, min], [5, min], [6, min + 2], [10, min + 2], [11, max]]) {
+      for (let total = min; total <= cap; total++) {
+        const expected = [];
+        for (let rice = 1; rice <= 5; rice++) {
+          for (let soup = 1; soup <= 5; soup++) {
+            const side = total - rice - soup;
+            if (side >= 1 && side <= 5) expected.push([rice, soup, side]);
+          }
         }
+        const actual = expected.map((_, index) => {
+          const values = [(total - min + 0.5) / (cap - min + 1), (index + 0.5) / expected.length];
+          return sampleOrder(student, turn, () => values.shift());
+        });
+        assert.deepEqual(actual, expected);
       }
-      const actual = expected.map((_, index) => {
-        const values = [(total - min + 0.5) / (max - min + 1), (index + 0.5) / expected.length];
-        return sampleOrder(student, () => values.shift());
-      });
-      assert.deepEqual(actual, expected);
     }
   }
-  const game = new LunchRushGame({ random: () => 0.999 });
-  game.start(0);
-  assert.deepEqual(game.order.slots.map(row => row.length), [5, 5, 5]);
 });
 
-test('each group shows four unique students, with no repeats across group boundaries', () => {
-  const game = start([1, 1, 1]);
-  const seen = [];
+test('the athlete unlocks after six normal trays and the sampling weights are exact', () => {
+  for (let completed = 0; completed < 6; completed++) {
+    const counts = { athlete: 0, ribbon: 0, glasses: 0, green: 0 };
+    for (let roll = 0; roll < 300; roll++) counts[chooseStudent(completed, () => (roll + 0.5) / 300)]++;
+    assert.deepEqual(counts, { athlete: 0, ribbon: 100, glasses: 100, green: 100 });
+  }
+  const counts = { athlete: 0, ribbon: 0, glasses: 0, green: 0 };
+  for (let roll = 0; roll < 1000; roll++) counts[chooseStudent(6, () => roll / 1000)]++;
+  assert.deepEqual(counts, { athlete: 160, ribbon: 280, glasses: 280, green: 280 });
+});
+
+test('live difficulty follows normal completions even with a visitor among the early students', () => {
+  const game = new LunchRushGame({ appearanceRandom: () => 0, random: () => 0.999, visitorRandom: () => 0 });
+  game.start(0);
   let now = 0;
-  for (let index = 0; index < 24; index++) {
-    seen.push(game.order.student);
+  const totals = [3, 3, 3, 3, 3, 5, 13, 13, 13, 13, 15];
+  for (const [index, total] of totals.entries()) {
+    if (game.order.visitor) {
+      const normalCount = game.completedStudents;
+      now = finishTray(game, now);
+      assert.equal(game.completedStudents, normalCount);
+    }
+    assert.equal(game.order.student, index < 6 ? 'ribbon' : 'athlete');
+    assert.equal(game.completedStudents, index);
+    assert.equal(game.order.slots.reduce((sum, row) => sum + row.length, 0), total);
     now = finishTray(game, now);
   }
-  for (let first = 0; first < seen.length; first += 4) {
-    assert.equal(new Set(seen.slice(first, first + 4)).size, 4);
-    if (first > 0) assert.notEqual(seen[first - 1], seen[first]);
-  }
+  game.start(now);
+  assert.deepEqual([game.completedStudents, game.completedTrays, game.visitorSeen], [0, 0, false]);
 });
 
-test('all columns share geometry and a full five-level stack has an overflow center of 442', () => {
-  assert.deepEqual(slotGeometry([1, 2, 3]), { height: 108, width: 175, bottomCenter: 759, pitch: 114 });
-  assert.deepEqual(slotGeometry([1, 4, 2]), { height: 78, width: 126, bottomCenter: 774, pitch: 84 });
-  const { height, width, bottomCenter, pitch } = slotGeometry([1, 5, 2]);
-  assert.deepEqual([height, width], [62, 100]);
-  assert.deepEqual(Array.from({ length: 6 }, (_, slot) => bottomCenter - slot * pitch), [782, 714, 646, 578, 510, 442]);
+test('all students share fixed geometry through the sixth and seventh levels', () => {
+  const short = start([1, 2, 3]);
+  const tall = start([5, 5, 5]);
+  assert.equal(short.order.geometry, SLOT_GEOMETRY);
+  assert.equal(tall.order.geometry, SLOT_GEOMETRY);
+  const { height, width, bottomCenter, pitch } = SLOT_GEOMETRY;
+  assert.deepEqual([height, width], [108, 175]);
+  assert.deepEqual(Array.from({ length: 7 }, (_, slot) => bottomCenter - slot * pitch), [759, 645, 531, 417, 303, 189, 75]);
+  assert.equal(visibleSlotCount(SLOT_GEOMETRY), 8);
 });
 
 test('clean trays award the threshold and cap, and the combo survives the next student', () => {
@@ -101,6 +121,7 @@ test('overflow resets the streak right away, charges at 630 ms once, and release
   const next = finishTray(game, now + OVERFLOW_LOCK_MS);
   assert.equal(game.score, 220);
   assert.equal(game.streak, 0);
+  assert.equal(game.completedStudents, 3);
   finishTray(game, next);
   assert.equal(game.streak, 1);
   assert.equal(game.bestStreak, 2);
@@ -137,7 +158,7 @@ test('the visitor rolls on new orders, once per round, and preserves the queue',
   const game = start([1, 1, 1], () => { rolls++; return 0; });
   const initialQueue = [...game.queue];
   assert.equal(rolls, 0);
-  assert.equal(game.order.student, 'athlete');
+  assert.equal(game.order.student, 'ribbon');
   const arrival = finishTray(game, 0);
   assert.equal(rolls, 1);
   assert.equal(game.order.visitor, true);
@@ -161,10 +182,14 @@ test('the visitor rolls on new orders, once per round, and preserves the queue',
   assert.equal(game.order.visitor, true);
 });
 
-test('the visitor chance excludes exactly 2% and failed rolls remain eligible', () => {
-  const rolls = [0.02, 0.019999];
+test('visitor chance increases per full tray, excludes equal rolls and caps at 100 percent', () => {
+  assert.deepEqual([0, 1, 2, 3, 10, 49, 50, 100].map(n => visitorChance(n, false)), [0, 0.02, 0.04, 0.06, 0.2, 0.98, 1, 1]);
+  assert.equal(visitorChance(100, true), 0);
+  const rolls = [0.02, 0.04, 0.059999];
   const game = start([1, 1, 1], () => rolls.shift());
-  const now = finishTray(game, 0);
+  let now = finishTray(game, 0);
+  assert.equal(game.order.visitor, undefined);
+  now = finishTray(game, now);
   assert.equal(game.order.visitor, undefined);
   finishTray(game, now);
   assert.equal(game.order.visitor, true);
@@ -175,8 +200,7 @@ test('22 rice taps maintain separate visible and offscreen totals without penalt
   const game = start([1, 1, 1], () => 0);
   const now = finishTray(game, 0);
   const { geometry, slots } = game.order;
-  assert.deepEqual(geometry, {height: 46, width: 75, pitch: 52, bottomCenter: 790});
-  assert.deepEqual(Array.from({ length: 6 }, (_, slot) => geometry.bottomCenter - slot * geometry.pitch), [790, 738, 686, 634, 582, 530]);
+  assert.equal(geometry, SLOT_GEOMETRY);
   for (let portion = 0; portion < 22; portion++) assert.equal(game.serve(0, now), 'served');
   assert.equal(game.serve(1, now), 'served');
   assert.equal(game.serve(2, now), 'served');
@@ -187,7 +211,7 @@ test('22 rice taps maintain separate visible and offscreen totals without penalt
   assert.equal(game.streak, 1);
   assert.equal(game.overflow, null);
   assert.equal(game.order.clean, true);
-  assert.deepEqual(game.order.visibleExtrasLanded, [11, 0, 0]);
+  assert.deepEqual(game.order.visibleExtrasLanded, [3, 0, 0]);
   assert.equal(slots[0].filter(slot => slot === 'landed').length, 5);
   assert.equal(game.secondsLeft, 60);
 });

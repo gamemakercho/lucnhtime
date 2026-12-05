@@ -11,13 +11,13 @@ export const COMBO_MS = 950;
 export const VISITOR_ARRIVAL_MS = 1_550;
 export const VISITOR_BONUS_MS = 1_100;
 export const VISITOR_HOLD_MS = 360;
-export const VISITOR_RATE = 0.02;
 export const VISITOR_BONUS = 100;
+export const SLOT_GEOMETRY = Object.freeze({ height: 108, width: 175, pitch: 114, bottomCenter: 759 });
 
-const FIRST_STUDENT = 'athlete';
 const VISITOR = 'nureongi';
 export const ORDER_RANGES = { ribbon: [3, 8], glasses: [6, 11], green: [5, 11], athlete: [11, 15] };
-const STUDENTS = Object.keys(ORDER_RANGES);
+const EARLY_STUDENTS = ['ribbon', 'glasses', 'green'];
+const QUEUE_LENGTH = 3;
 const splitsByTotal = Array.from({ length: 16 }, () => []);
 for (let rice = 1; rice <= 5; rice++) {
   for (let soup = 1; soup <= 5; soup++) {
@@ -27,30 +27,29 @@ for (let rice = 1; rice <= 5; rice++) {
   }
 }
 
-export function sampleOrder(student, random = Math.random) {
-  const [min, max] = ORDER_RANGES[student];
-  const total = min + Math.floor(random() * (max - min + 1));
-  const splits = splitsByTotal[total];
-  return [...splits[Math.floor(random() * splits.length)]];
+export function chooseStudent(completedStudents, random = Math.random) {
+  const roll = random();
+  if (completedStudents < 6) return EARLY_STUDENTS[Math.floor(roll * EARLY_STUDENTS.length)];
+  if (roll < 0.16) return 'athlete';
+  if (roll < 0.44) return 'ribbon';
+  if (roll < 0.72) return 'glasses';
+  return 'green';
 }
 
-export function slotGeometry(amounts, visitor = false) {
-  const highest = Math.max(...amounts);
-  const height = visitor ? 46 : highest <= 3 ? 108 : highest === 4 ? 78 : 62;
-  return { height, width: Math.round(height * 175 / 108), pitch: height + 6, bottomCenter: 813 - height / 2 };
+export function sampleOrder(student, studentNumber, random = Math.random) {
+  const [min, max] = ORDER_RANGES[student];
+  const cap = studentNumber <= 5 ? min : studentNumber <= 10 ? Math.min(min + 2, max) : max;
+  const total = min + Math.floor(random() * (cap - min + 1));
+  const splits = splitsByTotal[total];
+  return [...splits[Math.floor(random() * splits.length)]];
 }
 
 export function visibleSlotCount({ bottomCenter, height, pitch }) {
   return Math.ceil((bottomCenter + height / 2) / pitch);
 }
 
-function shuffle(students, random) {
-  const bag = [...students];
-  for (let index = bag.length - 1; index > 0; index--) {
-    const pick = Math.floor(random() * (index + 1));
-    [bag[index], bag[pick]] = [bag[pick], bag[index]];
-  }
-  return bag;
+export function visitorChance(completedTrays, visitorSeen) {
+  return visitorSeen ? 0 : Math.min(completedTrays * 2, 100) / 100;
 }
 
 function createOrder(id, student, amounts) {
@@ -58,7 +57,7 @@ function createOrder(id, student, amounts) {
     id,
     student,
     slots: amounts.map((amount) => Array(amount).fill('empty')),
-    geometry: slotGeometry(amounts, student === VISITOR),
+    geometry: SLOT_GEOMETRY,
     clean: true,
     completedAt: null,
     exitAt: null,
@@ -105,16 +104,16 @@ export class LunchRushGame {
     this.time = 0;
     this.score = 0;
     this.completedTrays = 0;
+    this.completedStudents = 0;
     this.streak = 0;
     this.bestStreak = 0;
     this.combo = null;
     this.overflow = null;
     this.visitorSeen = false;
     this.visitorBonusAt = null;
-    this.order = createOrder(orderId, FIRST_STUDENT, this.nextOrder(FIRST_STUDENT, this.random));
-    this.bag = shuffle(STUDENTS.filter((student) => student !== FIRST_STUDENT), this.appearanceRandom);
-    this.lastQueuedStudent = FIRST_STUDENT;
-    this.queue = Array.from({ length: 3 }, () => this.takeStudent()).reverse();
+    const firstStudent = chooseStudent(0, this.appearanceRandom);
+    this.order = createOrder(orderId, firstStudent, this.nextOrder(firstStudent, 1, this.random));
+    this.queue = Array.from({ length: QUEUE_LENGTH }, (_, index) => chooseStudent(index + 1, this.appearanceRandom)).reverse();
     this.falls = [];
     this.impacts = [];
     this.hand = null;
@@ -226,6 +225,8 @@ export class LunchRushGame {
         if (this.order.visitor) {
           this.score += VISITOR_BONUS;
           this.visitorBonusAt = landsAt;
+        } else {
+          this.completedStudents += 1;
         }
         if (bonus > 0) this.combo = { streak: this.streak, bonus, at: landsAt };
         this.completedTrays += 1;
@@ -235,27 +236,19 @@ export class LunchRushGame {
     }
   }
 
-  takeStudent() {
-    if (this.bag.length === 0) {
-      this.bag = shuffle(STUDENTS, this.appearanceRandom);
-      if (this.bag[0] === this.lastQueuedStudent) {
-        const pick = 1 + Math.floor(this.appearanceRandom() * (STUDENTS.length - 1));
-        [this.bag[0], this.bag[pick]] = [this.bag[pick], this.bag[0]];
-      }
-    }
-    this.lastQueuedStudent = this.bag.shift();
-    return this.lastQueuedStudent;
-  }
-
   advanceOrder() {
     const id = this.order.id + 1;
-    if (!this.visitorSeen && this.visitorRandom() < VISITOR_RATE) {
+    const chance = visitorChance(this.completedTrays, this.visitorSeen);
+    if (chance > 0 && this.visitorRandom() < chance) {
       this.visitorSeen = true;
       this.order = createVisitorOrder(id, this.time);
     } else {
       const nextStudent = this.queue.at(-1);
-      this.queue = [this.takeStudent(), ...this.queue.slice(0, -1)];
-      this.order = createOrder(id, nextStudent, this.nextOrder(nextStudent, this.random));
+      const studentNumber = this.completedStudents + 1;
+      // Queue entries keep their future normal-student position when the visitor cuts in.
+      const lastStudent = chooseStudent(this.completedStudents + QUEUE_LENGTH, this.appearanceRandom);
+      this.queue = [lastStudent, ...this.queue.slice(0, -1)];
+      this.order = createOrder(id, nextStudent, this.nextOrder(nextStudent, studentNumber, this.random));
     }
     this.impacts = [];
     this.hand = null;
