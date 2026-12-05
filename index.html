@@ -24,11 +24,33 @@
             <button id="load-retry" class="action" type="button" hidden>다시 시도</button>
           </div>
         </section>
-        <section id="ready-screen" class="game-layer modal ready-screen" aria-labelledby="game-title" hidden>
-          <div class="ready-content">
-            <h1 id="game-title">급식실 타이쿤</h1>
-            <p>흰 테두리 수만큼 밥·국·반찬을 눌러요.</p>
-            <button id="start-button" class="action" type="button">배식 시작</button>
+        <section id="ready-screen" class="game-layer ready-screen" aria-labelledby="game-title" hidden>
+          <img id="start-art" src="./assets/start_illustration.webp" alt="조리사와 학생들이 급식실에서 웃으며 식판을 내미는 모습" draggable="false">
+          <h1 id="game-title">급식실 타이쿤</h1>
+          <div class="start-controls">
+            <p class="menu-record">개인 최고 기록 <strong id="menu-record">0점</strong></p>
+            <div class="menu-actions">
+              <button id="guide-button" class="action secondary" type="button">게임 방법</button>
+              <button id="start-button" class="action" type="button">배식 시작</button>
+            </div>
+          </div>
+        </section>
+        <section id="guide-screen" class="game-layer guide-screen" aria-labelledby="guide-title" hidden>
+          <h2 id="guide-title" tabindex="-1">게임 방법</h2>
+          <figure class="guide-figure">
+            <img id="guide-shot" src="./assets/gameplay_guide.png" alt="흰 음식 테두리, 배식 버튼, 콤보 진행 표시가 있는 게임 화면" draggable="false">
+            <span class="guide-marker marker-target" aria-hidden="true">1</span>
+            <span class="guide-marker marker-button" aria-hidden="true">2</span>
+            <span class="guide-marker marker-combo" aria-hidden="true">3</span>
+          </figure>
+          <ol class="guide-list">
+            <li><span class="guide-number" aria-hidden="true">1</span>흰 테두리 개수만큼 밥·국·반찬을 눌러요.</li>
+            <li><span class="guide-number" aria-hidden="true">2</span>한 번 더 누르면 50점 감점, 버튼은 잠깐 멈춰요.</li>
+            <li><span class="guide-number" aria-hidden="true">3</span>실수 없이 3판 연속 성공하면 콤보 보너스!</li>
+          </ol>
+          <div class="menu-actions">
+            <button id="guide-back" class="action secondary" type="button">뒤로</button>
+            <button id="guide-start" class="action" type="button">배식 시작</button>
           </div>
         </section>
         <section id="pause-screen" class="game-layer modal pause-screen" aria-labelledby="pause-title" hidden>
@@ -41,11 +63,14 @@
           <h2 id="result-title" class="result-anchor result-title" tabindex="-1">점심시간 끝!</h2>
           <div class="result-rule title-rule" aria-hidden="true"></div>
           <p id="score-label" class="result-anchor result-label">최종 점수</p>
+          <p id="new-record" class="result-anchor record-badge" hidden>신기록!</p>
           <p id="score-row" class="result-anchor score-row">
             <strong id="result-score" class="score-value">0</strong><span id="score-unit" class="score-unit">점</span>
           </p>
           <div class="result-rule score-rule" aria-hidden="true"></div>
           <img id="result-cook" class="result-anchor cook" alt="의자에 앉아 수건으로 땀을 닦으며 국자를 든 조리사" draggable="false">
+          <p id="best-label" class="result-anchor result-label">개인 최고 기록</p>
+          <p id="best-row" class="result-anchor tray-row record-value"><strong id="result-record">0점</strong></p>
           <p id="tray-label" class="result-anchor result-label">완성한 식판</p>
           <p id="tray-row" class="result-anchor tray-row"><strong id="result-trays">0</strong>판</p>
           <p id="streak-label" class="result-anchor result-label">최고 연속</p>

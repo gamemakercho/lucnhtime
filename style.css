@@ -60,19 +60,14 @@ button:focus-visible { outline: 0.65cqw solid #fff8d7; outline-offset: -1.3cqw; 
 
 .modal { display: grid; align-items: center; color: var(--ink); }
 .loading-screen { background: var(--paper); }
-.ready-screen { align-items: end; }
 .pause-screen { background: rgb(19 34 31 / 68%); }
 
-.ready-content,
 .notice {
   background: var(--paper);
   border-top: 1.55cqw solid var(--ink);
   text-align: center;
 }
 
-.ready-content { padding: 4.3cqw 6.67cqw 7.8cqw; }
-.ready-content h1 { margin: 0; font-size: 9.7cqw; line-height: 1.15; font-weight: 900; }
-.ready-content p { margin: 2.6cqw 0 5cqw; font-size: 4.25cqw; line-height: 1.35; white-space: nowrap; }
 .notice { margin: 0 6.67cqw; padding: 7cqw 5cqw; }
 .notice h2 { margin: 0 0 6cqw; font-size: 8.1cqw; line-height: 1.1; }
 .notice p { margin: 0; font-size: 5cqw; line-height: 1.4; }
@@ -94,6 +89,53 @@ button:focus-visible { outline: 0.65cqw solid #fff8d7; outline-offset: -1.3cqw; 
 }
 
 .action:active { background: var(--ink); }
+
+.ready-screen { background: var(--ink); color: #fff6de; }
+#start-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ready-screen h1 {
+  position: absolute;
+  inset: 7.2cqw 5cqw auto;
+  margin: 0;
+  text-align: center;
+  color: #143f33;
+  font-size: 11cqw;
+  font-weight: 900;
+  letter-spacing: -0.07em;
+  line-height: 1.12;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.8cqw #fff2d6;
+}
+
+.start-controls {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 3.4cqw 6.67cqw 5.4cqw;
+  background: var(--ink);
+  border-top: 1px solid #cda450;
+}
+.menu-record { display: flex; justify-content: center; align-items: baseline; gap: 2cqw; margin: 0 0 3cqw; font-size: 4.25cqw; }
+.menu-record strong { color: #ffcf61; font-variant-numeric: tabular-nums; }
+.menu-actions { display: grid; grid-template-columns: 1fr 1.65fr; gap: 2.2cqw; }
+.menu-actions .action { font-size: 4.65cqw; min-height: 12.5cqw; }
+.menu-actions .secondary { border: 1px solid currentColor; background: transparent; color: inherit; }
+.menu-actions .secondary:active { background: rgb(127 127 127 / 18%); }
+.start-controls .action:not(.secondary) { background: #ffc94b; color: var(--ink); }
+.start-controls .action:not(.secondary):active { background: #efb93e; }
+
+.guide-screen { display: flex; flex-direction: column; gap: 3.4cqw; padding: 5.2cqw 6cqw; background: var(--paper); }
+.guide-screen h2 { margin: 0; font-size: 8.1cqw; line-height: 1.1; outline: none; }
+.guide-figure { position: relative; width: 52cqw; aspect-ratio: 9 / 16; margin: 0 auto; border: 1px solid var(--ink); }
+.guide-figure img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.guide-marker, .guide-number { display: grid; place-items: center; width: 5.6cqw; height: 5.6cqw; border-radius: 50%; background: #ffc94b; color: #192f29; font-size: 3.5cqw; font-weight: 900; }
+.guide-marker { position: absolute; transform: translate(-50%, -50%); border: 1px solid var(--ink); }
+.marker-target { left: 73%; top: 48.4%; }
+.marker-button { left: 88%; top: 92%; }
+.marker-combo { left: 69%; top: 67.6%; }
+.guide-list { display: grid; gap: 1.6cqw; list-style: none; margin: 0; padding: 0; }
+.guide-list li { display: flex; align-items: center; gap: 1.9cqw; font-size: 4cqw; line-height: 1.24; word-break: keep-all; }
+.guide-number { flex: none; }
+.guide-screen .menu-actions { margin-top: auto; }
+.guide-screen button:focus-visible { outline-color: #ac572c; }
 
 .result-screen {
   color: var(--ink);
@@ -117,6 +159,8 @@ button:focus-visible { outline: 0.65cqw solid #fff8d7; outline-offset: -1.3cqw; 
 .score-value { flex: none; font-size: var(--score-size, 17.5cqw); font-weight: 900; line-height: 1; }
 .score-unit { flex: none; font-size: 5.55cqw; font-weight: 800; }
 .tray-row { font-size: 8.15cqw; font-weight: 800; }
+.record-value { font-size: 6.8cqw; }
+.record-badge { transform: translateY(-50%); padding: 0.8cqw 2cqw; background: #f4d282; font-size: 3.9cqw; font-weight: 800; white-space: nowrap; }
 .cook { object-fit: contain; object-position: right bottom; }
 .result-rule { position: absolute; left: 6.667%; right: 6.667%; height: 0.42cqw; background: var(--ink); }
 .title-rule { top: 14.844%; }

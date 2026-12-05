@@ -22,6 +22,10 @@
     46,
     354
   ],
+  "recordBadgeAnchor": [
+    210,
+    251
+  ],
   "scoreUnit": "점",
   "scoreUnitPlacement": "after measured numeric text, 14 px gap; scale score to fit content width 624",
   "cookRect": [
@@ -31,21 +35,29 @@
     575
   ],
   "cookFit": "contain bottom right",
-  "trayLabelAnchor": [
+  "bestLabelAnchor": [
+    48,
+    566
+  ],
+  "bestValueAnchor": [
     48,
     629
   ],
+  "trayLabelAnchor": [
+    48,
+    713
+  ],
   "trayCountAnchor": [
     48,
-    704
+    777
   ],
   "streakLabelAnchor": [
     48,
-    804
+    863
   ],
   "streakCountAnchor": [
     48,
-    879
+    927
   ],
   "retryRect": [
     48,

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   COMBO_MS, DURATION_MS, EXIT_MS, FALL_MS, LunchRushGame, ORDER_RANGES,
-  OVERFLOW_CHARGE_MS, OVERFLOW_LOCK_MS, TRAY_HOLD_MS, VISITOR_BONUS_MS, VISITOR_HOLD_MS,
-  SLOT_GEOMETRY, chooseStudent, sampleOrder, visibleSlotCount, visitorChance,
+  OVERFLOW_CHARGE_MS, OVERFLOW_LOCK_MS, TRAY_HOLD_MS, VISITOR_BONUS_MS,
+  SLOT_GEOMETRY, chooseStudent, sampleOrder, visitorChance,
 } from './game-state.mjs';
 
 function start(amounts, visitorRandom = () => 0.5) {
@@ -13,13 +13,12 @@ function start(amounts, visitorRandom = () => 0.5) {
 }
 
 function finishTray(game, now) {
-  const { visitor } = game.order;
   for (const [column, row] of game.order.slots.entries()) {
     for (const slot of row) if (slot === 'empty') assert.equal(game.serve(column, now), 'served');
   }
-  if (!visitor) assert.equal(game.serve(0, now), null);
+  assert.equal(game.serve(0, now), null);
   game.update(now + FALL_MS);
-  const next = now + FALL_MS + (visitor ? VISITOR_HOLD_MS : TRAY_HOLD_MS + EXIT_MS);
+  const next = now + FALL_MS + TRAY_HOLD_MS + EXIT_MS;
   game.update(next);
   return next;
 }
@@ -84,7 +83,6 @@ test('all students share fixed geometry through the sixth and seventh levels', (
   const { height, width, bottomCenter, pitch } = SLOT_GEOMETRY;
   assert.deepEqual([height, width], [108, 175]);
   assert.deepEqual(Array.from({ length: 7 }, (_, slot) => bottomCenter - slot * pitch), [759, 645, 531, 417, 303, 189, 75]);
-  assert.equal(visibleSlotCount(SLOT_GEOMETRY), 8);
 });
 
 test('clean trays award the threshold and cap, and the combo survives the next student', () => {
@@ -92,9 +90,10 @@ test('clean trays award the threshold and cap, and the combo survives the next s
   let now = 0;
   for (let streak = 1; streak <= 12; streak++) {
     const before = game.score;
+    const basePoints = game.order.student === 'athlete' ? 176 : 160;
     now = finishTray(game, now);
     const bonus = streak < 3 ? 0 : Math.min(streak * 10, 100);
-    assert.equal(game.score - before, 160 + bonus);
+    assert.equal(game.score - before, basePoints + bonus);
     assert.equal(game.combo?.bonus ?? 0, bonus);
     assert.equal(game.streak, streak);
   }
@@ -164,12 +163,7 @@ test('the visitor rolls on new orders, once per round, and preserves the queue',
   assert.equal(game.order.visitor, true);
   assert.equal(game.visitorSeen, true);
   assert.deepEqual(game.queue, initialQueue);
-  let now = arrival + 10;
-  for (let column = 0; column < 3; column++) {
-    for (let portion = 0; portion < 5; portion++) game.serve(column, now);
-  }
-  now += FALL_MS + VISITOR_HOLD_MS;
-  game.update(now);
+  const now = finishTray(game, arrival + 10);
   assert.equal(game.order.student, initialQueue.at(-1));
   finishTray(game, now);
   assert.equal(rolls, 1);
@@ -182,10 +176,10 @@ test('the visitor rolls on new orders, once per round, and preserves the queue',
   assert.equal(game.order.visitor, true);
 });
 
-test('visitor chance increases per full tray, excludes equal rolls and caps at 100 percent', () => {
-  assert.deepEqual([0, 1, 2, 3, 10, 49, 50, 100].map(n => visitorChance(n, false)), [0, 0.02, 0.04, 0.06, 0.2, 0.98, 1, 1]);
+test('visitor chance increases by 1.5 points per full tray and caps at 100 percent', () => {
+  assert.deepEqual([0, 1, 2, 3, 10, 66, 67, 100].map(n => visitorChance(n, false)), [0, 0.015, 0.03, 0.045, 0.15, 0.99, 1, 1]);
   assert.equal(visitorChance(100, true), 0);
-  const rolls = [0.02, 0.04, 0.059999];
+  const rolls = [0.015, 0.03, 0.044999];
   const game = start([1, 1, 1], () => rolls.shift());
   let now = finishTray(game, 0);
   assert.equal(game.order.visitor, undefined);
@@ -196,51 +190,50 @@ test('visitor chance increases per full tray, excludes equal rolls and caps at 1
   assert.equal(rolls.length, 0);
 });
 
-test('22 rice taps maintain separate visible and offscreen totals without penalties', () => {
+test('the seventh visitor portion resets the combo and charges the normal overflow penalty', () => {
   const game = start([1, 1, 1], () => 0);
   const now = finishTray(game, 0);
   const { geometry, slots } = game.order;
   assert.equal(geometry, SLOT_GEOMETRY);
-  for (let portion = 0; portion < 22; portion++) assert.equal(game.serve(0, now), 'served');
-  assert.equal(game.serve(1, now), 'served');
-  assert.equal(game.serve(2, now), 'served');
-  assert.deepEqual(game.order.extrasTaken, [17, 0, 0]);
-  assert.deepEqual(game.falls.filter(fall => fall.column === 0).map(fall => fall.slot), Array.from({ length: visibleSlotCount(geometry) }, (_, slot) => slot));
-  game.update(now + FALL_MS);
-  assert.equal(game.score, 150);
-  assert.equal(game.streak, 1);
-  assert.equal(game.overflow, null);
-  assert.equal(game.order.clean, true);
-  assert.deepEqual(game.order.visibleExtrasLanded, [3, 0, 0]);
-  assert.equal(slots[0].filter(slot => slot === 'landed').length, 5);
-  assert.equal(game.secondsLeft, 60);
+  assert.deepEqual(slots.map(row => row.length), [6, 6, 6]);
+  for (let portion = 0; portion < 6; portion++) assert.equal(game.serve(0, now), 'served');
+  assert.equal(game.serve(0, now), 'mistake');
+  assert.equal(game.streak, 0);
+  assert.equal(game.overflow.slot, 6);
+  assert.equal(geometry.bottomCenter - game.overflow.slot * geometry.pitch, 75);
+  assert.equal(game.falls.length, 6);
+  assert.equal(game.serve(1, now + OVERFLOW_LOCK_MS - 1), null);
+  assert.equal(game.score, 90);
+  const before = game.score;
+  finishTray(game, now + OVERFLOW_LOCK_MS);
+  assert.equal(game.score - before, 270);
+  assert.equal(game.streak, 0);
+  assert.equal(game.completedStudents, 1);
 });
 
-test('the third clean visitor tray earns 330 once and settles offscreen food after cutoff', () => {
+test('visitor earns 330 plus combo once and the success animation takes 410 ms', () => {
   const rolls = [0.5, 0];
   const game = start([4, 4, 3], () => rolls.shift());
   const now = finishTray(game, finishTray(game, 0));
   const { order } = game;
   const nextStudent = game.queue.at(-1);
   const before = game.score;
-  for (let index = 0; index < 22; index++) game.serve(0, now);
-  for (const column of [1, 2]) {
-    for (let index = 0; index < 5; index++) game.serve(column, now);
+  for (const column of [0, 1, 2]) {
+    for (let index = 0; index < 6; index++) game.serve(column, now);
   }
   const landedAt = now + FALL_MS;
   game.update(landedAt);
-  assert.deepEqual([game.score - before, game.completedTrays, game.streak, game.bestStreak], [330, 3, 3, 3]);
+  assert.deepEqual([game.score - before, game.completedTrays, game.streak, game.bestStreak], [360, 3, 3, 3]);
   assert.equal(game.visitorBonusAt, landedAt);
   assert.deepEqual(game.combo, { at: landedAt, streak: 3, bonus: 30 });
-  const cutoff = landedAt + VISITOR_HOLD_MS;
-  assert.equal(game.serve(0, cutoff - 1), 'served');
-  assert.equal(game.serve(0, cutoff), null);
+  const cutoff = landedAt + 410;
+  assert.equal(order.exitAt, landedAt + 125);
+  assert.equal(game.serve(0, cutoff - 1), null);
   assert.equal(game.order, order);
-  assert.equal(order.extrasTaken[0], 18);
   assert.equal(game.falls.length, 0);
-  game.update(cutoff - 1 + FALL_MS);
+  game.update(cutoff);
   assert.equal(game.order.student, nextStudent);
-  assert.equal(game.score - before, 330);
+  assert.equal(game.score - before, 360);
   assert.equal(game.visitorBonusAt, landedAt);
   game.update(landedAt + VISITOR_BONUS_MS);
   assert.equal(game.visitorBonusAt, null);
@@ -251,10 +244,28 @@ test('time-up settles a final visitor tray without rolling or opening another or
   finishTray(game, 0);
   const id = game.order.id;
   for (let column = 0; column < 3; column++) {
-    for (let portion = 0; portion < 5; portion++) game.serve(column, DURATION_MS - 50);
+    for (let portion = 0; portion < 6; portion++) game.serve(column, DURATION_MS - 50);
   }
-  assert.equal(game.serve(0, DURATION_MS - 50), 'served');
+  assert.equal(game.serve(0, DURATION_MS - 50), null);
   assert.equal(game.serve(0, DURATION_MS), null);
   game.update(DURATION_MS + FALL_MS);
-  assert.deepEqual([game.phase, game.score, game.completedTrays, game.streak, game.order.id], ['result', 380, 2, 2, id]);
+  assert.deepEqual([game.phase, game.score, game.completedTrays, game.streak, game.order.id], ['result', 410, 2, 2, id]);
+});
+
+test('athlete completion pays the 10% base multiplier only once and excludes the combo bonus', () => {
+  const game = start([5, 5, 5], () => 0.99);
+  let now = 0;
+  for (let normal = 0; normal < 6; normal++) now = finishTray(game, now);
+  assert.equal(game.order.student, 'athlete');
+  const before = game.score;
+  for (const column of [0, 1, 2]) {
+    for (let portion = 0; portion < (column === 2 ? 4 : 5); portion++) game.serve(column, now);
+  }
+  game.update(now + FALL_MS);
+  assert.equal(game.score - before, 140);
+  game.serve(2, now + FALL_MS);
+  game.update(now + 2 * FALL_MS);
+  assert.equal(game.score - before, 220 + 70);
+  game.update(now + 2 * FALL_MS + 410);
+  assert.equal(game.score - before, 220 + 70);
 });

@@ -2,15 +2,14 @@ export const DURATION_MS = 60_000;
 export const FALL_MS = 165;
 export const IMPACT_MS = 90;
 export const HAND_MS = 150;
-export const TRAY_HOLD_MS = 150;
-export const EXIT_MS = 230;
+export const TRAY_HOLD_MS = 125;
+export const EXIT_MS = 285;
 export const OVERFLOW_FALL_MS = 150;
 export const OVERFLOW_CHARGE_MS = 630;
 export const OVERFLOW_LOCK_MS = 800;
 export const COMBO_MS = 950;
 export const VISITOR_ARRIVAL_MS = 1_550;
 export const VISITOR_BONUS_MS = 1_100;
-export const VISITOR_HOLD_MS = 360;
 export const VISITOR_BONUS = 100;
 export const SLOT_GEOMETRY = Object.freeze({ height: 108, width: 175, pitch: 114, bottomCenter: 759 });
 
@@ -44,12 +43,8 @@ export function sampleOrder(student, studentNumber, random = Math.random) {
   return [...splits[Math.floor(random() * splits.length)]];
 }
 
-export function visibleSlotCount({ bottomCenter, height, pitch }) {
-  return Math.ceil((bottomCenter + height / 2) / pitch);
-}
-
 export function visitorChance(completedTrays, visitorSeen) {
-  return visitorSeen ? 0 : Math.min(completedTrays * 2, 100) / 100;
+  return visitorSeen ? 0 : Math.min(completedTrays * 1.5, 100) / 100;
 }
 
 function createOrder(id, student, amounts) {
@@ -66,12 +61,9 @@ function createOrder(id, student, amounts) {
 
 function createVisitorOrder(id, enteredAt) {
   return {
-    ...createOrder(id, VISITOR, [5, 5, 5]),
+    ...createOrder(id, VISITOR, [6, 6, 6]),
     visitor: true,
     enteredAt,
-    extrasTaken: [0, 0, 0],
-    visibleExtrasLanded: [0, 0, 0],
-    lastOffscreenLandingAt: null,
   };
 }
 
@@ -126,39 +118,25 @@ export class LunchRushGame {
   serve(column, now) {
     this.update(now);
     const { order } = this;
-    if (this.phase !== 'playing' || this.overflow || (order.completedAt !== null && this.time >= order.exitAt)) return null;
-    if (!order.visitor && !order.slots.some((row) => row.includes('empty'))) return null;
+    if (this.phase !== 'playing' || this.overflow || !order.slots.some((row) => row.includes('empty'))) return null;
 
     const row = order.slots[column];
     if (!row) return null;
     const slot = row.indexOf('empty');
-    if (slot === -1 && order.visitor) {
-      this.dropFood(column, row.length + order.extrasTaken[column]++, true);
-      return 'served';
-    }
     if (slot === -1) {
       order.clean = false;
       this.streak = 0;
+      this.combo = null;
       this.overflow = { column, slot: row.length, startedAt: this.time, loss: null };
       this.hand = null;
       return 'mistake';
     }
 
     row[slot] = 'reserved';
-    this.dropFood(column, slot, false);
-    return 'served';
-  }
-
-  dropFood(column, slot, extra) {
-    const { order, time } = this;
-    const landsAt = time + FALL_MS;
-    if (extra && slot >= visibleSlotCount(order.geometry)) {
-      // Offscreen portions share a deadline for transition, and never need sprites or individual flights.
-      order.lastOffscreenLandingAt = landsAt;
-    } else {
-      this.falls.push({ orderId: order.id, column, slot, startedAt: time, landsAt, extra });
-    }
+    const { time } = this;
+    this.falls.push({ orderId: order.id, column, slot, startedAt: time, landsAt: time + FALL_MS });
     this.hand = { column, at: this.time };
+    return 'served';
   }
 
   update(now) {
@@ -176,7 +154,7 @@ export class LunchRushGame {
     if (this.visitorBonusAt !== null && this.time - this.visitorBonusAt >= VISITOR_BONUS_MS) this.visitorBonusAt = null;
 
     const { order } = this;
-    const pendingFood = this.falls.length > 0 || (order.lastOffscreenLandingAt ?? -Infinity) > this.time;
+    const pendingFood = this.falls.length > 0;
 
     if (this.phase === 'settling') {
       if (!pendingFood && (!this.overflow || this.overflow.loss !== null)) {
@@ -190,7 +168,7 @@ export class LunchRushGame {
       return;
     }
 
-    if (order.exitAt !== null && this.time >= order.exitAt + (order.visitor ? 0 : EXIT_MS) && !pendingFood) {
+    if (order.exitAt !== null && this.time >= order.exitAt + EXIT_MS && !pendingFood) {
       this.advanceOrder();
     }
   }
@@ -208,11 +186,7 @@ export class LunchRushGame {
   landReadyFood() {
     // Falls share one duration, so their reservation order is also their landing order.
     while (this.falls[0]?.landsAt <= this.time) {
-      const { column, slot, landsAt, extra } = this.falls.shift();
-      if (extra) {
-        this.order.visibleExtrasLanded[column]++;
-        continue;
-      }
+      const { column, slot, landsAt } = this.falls.shift();
       this.order.slots[column][slot] = 'landed';
       this.score += 10;
       this.impacts.push({ column, slot, at: landsAt });
@@ -222,6 +196,10 @@ export class LunchRushGame {
         this.bestStreak = Math.max(this.bestStreak, this.streak);
         const bonus = this.streak >= 3 ? Math.min(this.streak * 10, 100) : 0;
         this.score += 50 + bonus;
+        if (this.order.student === 'athlete') {
+          // Pay the 10% of the portion and completion points together on the final landing.
+          this.score += this.order.slots.reduce((total, row) => total + row.length, 5);
+        }
         if (this.order.visitor) {
           this.score += VISITOR_BONUS;
           this.visitorBonusAt = landsAt;
@@ -231,7 +209,7 @@ export class LunchRushGame {
         if (bonus > 0) this.combo = { streak: this.streak, bonus, at: landsAt };
         this.completedTrays += 1;
         this.order.completedAt = landsAt;
-        this.order.exitAt = landsAt + (this.order.visitor ? VISITOR_HOLD_MS : TRAY_HOLD_MS);
+        this.order.exitAt = landsAt + TRAY_HOLD_MS;
       }
     }
   }

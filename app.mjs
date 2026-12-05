@@ -12,11 +12,43 @@ const arrows = ['ArrowLeft', 'ArrowDown', 'ArrowRight'];
 const pointers = new Map();
 const flashes = [null, null, null];
 const pressDuration = 75;
+const recordKey = 'lunchrush-personal-best-v1';
 
 export const game = new LunchRushGame();
 let scene;
 let animationFrame = null;
 let displayedOrder;
+let personalBest = readPersonalBest();
+
+function readPersonalBest() {
+  try {
+    const value = Number(localStorage.getItem(recordKey));
+    return Number.isSafeInteger(value) && value > 0 ? value : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function showPersonalBest() {
+  const label = `${scoreFormat.format(personalBest)}점`;
+  byId('menu-record').textContent = label;
+  byId('result-record').textContent = label;
+}
+
+function recordCompletedGame() {
+  personalBest = Math.max(personalBest, readPersonalBest());
+  const newRecord = game.score > personalBest;
+  if (newRecord) {
+    personalBest = game.score;
+    try {
+      localStorage.setItem(recordKey, String(personalBest));
+    } catch {
+      // Keep the record in this page when browser storage is unavailable.
+    }
+  }
+  showPersonalBest();
+  byId('new-record').hidden = !newRecord;
+}
 
 function place(element, [x, y, width, height]) {
   const [logicalWidth, logicalHeight] = scene.layout.canvas;
@@ -36,7 +68,10 @@ function positionInterface() {
   foodButtons.forEach((button, index) => place(button, layout.buttonRects[index]));
   place(byId('result-title'), resultLayout.titleAnchor);
   place(byId('score-label'), resultLayout.scoreLabelAnchor);
+  place(byId('new-record'), resultLayout.recordBadgeAnchor);
   place(byId('score-row'), resultLayout.scoreAnchor);
+  place(byId('best-label'), resultLayout.bestLabelAnchor);
+  place(byId('best-row'), resultLayout.bestValueAnchor);
   place(byId('tray-label'), resultLayout.trayLabelAnchor);
   place(byId('tray-row'), resultLayout.trayCountAnchor);
   place(byId('streak-label'), resultLayout.streakLabelAnchor);
@@ -79,12 +114,14 @@ function syncInterface() {
 
   byId('loading-screen').hidden = true;
   byId('ready-screen').hidden = game.phase !== 'ready';
+  byId('guide-screen').hidden = true;
   byId('pause-screen').hidden = game.phase !== 'paused';
   byId('result-screen').hidden = game.phase !== 'result';
   controls.hidden = game.phase !== 'playing';
   canvas.hidden = game.phase === 'result';
 
   if (game.phase === 'result') {
+    recordCompletedGame();
     byId('result-score').textContent = scoreFormat.format(game.score);
     byId('result-trays').textContent = scoreFormat.format(game.completedTrays);
     byId('result-streak').textContent = scoreFormat.format(game.bestStreak);
@@ -134,6 +171,13 @@ function begin() {
   draw();
   stage.focus({ preventScroll: true });
   scheduleFrame();
+}
+
+function showGuide(open) {
+  if (game.phase !== 'ready' || !scene) return;
+  byId('ready-screen').hidden = open;
+  byId('guide-screen').hidden = !open;
+  byId(open ? 'guide-title' : 'guide-button').focus({ preventScroll: true });
 }
 
 function pauseIfRunning() {
@@ -204,6 +248,9 @@ function redrawLayout() {
 new ResizeObserver(redrawLayout).observe(stage);
 reduceMotion.addEventListener('change', redrawLayout);
 byId('start-button').addEventListener('click', begin);
+byId('guide-start').addEventListener('click', begin);
+byId('guide-button').addEventListener('click', () => showGuide(true));
+byId('guide-back').addEventListener('click', () => showGuide(false));
 byId('retry-button').addEventListener('click', begin);
 byId('continue-button').addEventListener('click', () => {
   if (!scene || document.hidden || game.phase !== 'paused') return;
@@ -218,8 +265,10 @@ async function prepare() {
   byId('load-status').textContent = '급식실을 준비하는 중…';
   byId('load-retry').hidden = true;
   try {
-    scene = await loadScene(canvas);
+    const [loadedScene] = await Promise.all([loadScene(canvas), byId('start-art').decode(), byId('guide-shot').decode()]);
+    scene = loadedScene;
     positionInterface();
+    showPersonalBest();
     draw();
   } catch (error) {
     scene = undefined;

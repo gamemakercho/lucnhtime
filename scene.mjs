@@ -7,6 +7,10 @@ const RESULT_COOK = 'ending/cook_tired.png';
 const toolsByColumn = ['paddle', 'ladle', 'tongs'];
 const hudFont = '700 34px Arial, sans-serif';
 const numberFormat = new Intl.NumberFormat('ko-KR');
+const happyImages = {
+  athlete: 'athlete_happy.png', ribbon: 'ribbon_happy.png', glasses: 'glasses_happy.png',
+  green: 'green_happy.png', nureongi: 'dog_happy.png',
+};
 const arrivalOutline = [
   [126, 109], [156, 102], [148, 83], [183, 95], [198, 78], [219, 96],
   [282, 89], [316, 96], [387, 89], [423, 96], [497, 92], [521, 79], [534, 95],
@@ -17,6 +21,10 @@ const arrivalOutline = [
 
 function assetUrl(path) {
   return new URL(path, assets).href;
+}
+
+function shrinkCharacter([x, y, width, height]) {
+  return [x + width * 0.1, y + height * 0.2, width * 0.8, height * 0.8];
 }
 
 async function loadJson(path) {
@@ -47,16 +55,22 @@ export async function loadScene(canvas) {
     frames[name] = { ...bounds, sheet: `reactions/${reactions.sheet}` };
   }
   const sheetPaths = [...new Set(Object.values(frames).map(frame => frame.sheet))];
-  const [background, , overflowCross, visitor, loadedSheets] = await Promise.all([
+  const [background, , overflowCross, visitor, loadedSheets, happySprites] = await Promise.all([
     loadImage(layout.background),
     loadImage(RESULT_COOK),
     loadImage('reactions/overflow_x.png'),
     loadImage('visitors/kkaman_nureongi.png'),
     Promise.all(sheetPaths.map(async path => [path, await loadImage(path)])),
+    Promise.all(Object.entries(happyImages).map(async ([name, path]) => [name, await loadImage(path)])),
   ]);
   const sheets = new Map(loadedSheets);
+  const happy = new Map(happySprites);
   const [width, height] = layout.canvas;
   const { columnCentersX, spawnCenterY } = layout;
+  const studentRect = shrinkCharacter(layout.studentRect);
+  const visitorRect = shrinkCharacter([48, 172, 624, 724]);
+  const queueRects = layout.queueRects.map(shrinkCharacter);
+  const hudBottom = Math.max(...layout.hudRects.map(rect => rect[1] + rect[3]));
 
   function frame(name, left, top, destWidth, destHeight) {
     const { sheet, x, y, w, h } = frames[name];
@@ -89,7 +103,7 @@ export async function loadScene(canvas) {
       if (pulsing) context.globalAlpha *= 0.72 + 0.28 * Math.cos(4 * Math.PI * pulsePhase);
       anchoredFrame(`${layout.columns[column]}_fall`, x, fallY, geometry.width, geometry.height);
       context.restore();
-      if (progress === 1) context.drawImage(overflowCross, x - 29, y - 29, 58, 58);
+      if (progress === 1) context.drawImage(overflowCross, x - 29, Math.max(hudBottom + 4, y - 29), 58, 58);
     } else if (loss !== null) {
       const label = loss === 0 ? '0점' : `−${loss}`;
       context.font = '800 34px "Malgun Gothic", system-ui, sans-serif';
@@ -98,25 +112,31 @@ export async function loadScene(canvas) {
       context.strokeStyle = '#23322f';
       context.lineWidth = 6;
       context.lineJoin = 'round';
-      context.strokeText(label, x, y - 8);
+      const labelY = Math.max(hudBottom + 37, y - 8);
+      context.strokeText(label, x, labelY);
       context.fillStyle = '#ff8b82';
-      context.fillText(label, x, y - 8);
+      context.fillText(label, x, labelY);
     }
   }
 
-  function drawCombo({ streak, bonus }) {
-    context.fillStyle = '#183c36';
-    context.fillRect(225, 835, 270, 68);
+  function drawCombo({ streak, combo }) {
+    context.fillStyle = '#183b34';
+    context.fillRect(219, 836, 282, 62);
+    for (let mark = 0; mark < 3; mark++) {
+      context.fillStyle = mark < streak ? '#ffc94b' : '#66847a';
+      context.fillRect(236 + mark * 16, 860, 11, 13);
+    }
+    const label = combo ? `연속 ${combo.streak}판! +${combo.bonus}` : streak >= 3 ? `연속 ${streak}판` : `콤보 ${streak}/3`;
     context.fillStyle = '#fff3b4';
-    context.font = '800 29px "Malgun Gothic", system-ui, sans-serif';
+    context.font = '800 25px "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif';
     context.textAlign = 'center';
     context.textBaseline = 'middle';
-    context.fillText(`연속 ${streak}판! +${bonus}`, 360, 870, 246);
+    context.fillText(label, 382, 867, 196);
   }
 
   function drawVisitorMessage(game) {
     const showBonus = game.visitorBonusAt !== null;
-    if (!showBonus && (!game.order.visitor || game.time - game.order.enteredAt >= VISITOR_ARRIVAL_MS)) return;
+    if (!showBonus && (!game.order.visitor || game.overflow || game.time - game.order.enteredAt >= VISITOR_ARRIVAL_MS)) return;
 
     context.fillStyle = '#fff1b9';
     if (showBonus) {
@@ -160,15 +180,22 @@ export async function loadScene(canvas) {
     const { geometry } = order;
     const overflowAge = overflow ? time - overflow.startedAt : -1;
 
-    context.save();
-    if (!order.visitor && order.exitAt != null && time >= order.exitAt) {
-      const progress = Math.min((time - order.exitAt) / EXIT_MS, 1);
-      if (reducedMotion) context.globalAlpha = 1 - progress;
-      else context.translate(width * progress * (2 - progress), 0);
+    if (order.completedAt !== null) {
+      const sprite = happy.get(order.student);
+      const [left, top, areaWidth, areaHeight] = order.visitor ? visitorRect : studentRect;
+      const scale = Math.min(areaWidth / sprite.naturalWidth, areaHeight / sprite.naturalHeight);
+      const spriteWidth = sprite.naturalWidth * scale;
+      const spriteHeight = sprite.naturalHeight * scale;
+      const progress = reducedMotion ? 0 : Math.min(Math.max((time - order.exitAt) / EXIT_MS, 0), 1);
+      const x = left + (areaWidth - spriteWidth) / 2 + width * progress ** 2;
+      context.drawImage(sprite, x, top + areaHeight - spriteHeight, spriteWidth, spriteHeight);
+      return;
     }
+
+    context.save();
     const disappointed = overflowAge >= OVERFLOW_FALL_MS && overflowAge < OVERFLOW_CHARGE_MS;
-    if (order.visitor) context.drawImage(visitor, 48, 172, 624, 724);
-    else frame(disappointed ? `${order.student}_disappointed` : order.student, ...layout.studentRect);
+    if (order.visitor) context.drawImage(visitor, ...visitorRect);
+    else frame(disappointed ? `${order.student}_disappointed` : order.student, ...studentRect);
 
     for (const [column, food] of layout.columns.entries()) {
       order.slots[column].forEach((state, slot) => {
@@ -179,11 +206,6 @@ export async function loadScene(canvas) {
       order.slots[column].forEach((state, slot) => {
         if (state === 'landed') slotFrame(`${food}_land`, geometry, column, slot);
       });
-      if (order.visitor) {
-        const first = order.slots[column].length;
-        const last = first + order.visibleExtrasLanded[column];
-        for (let slot = first; slot < last; slot++) slotFrame(`${food}_fall`, geometry, column, slot);
-      }
     }
 
     for (const fall of game.falls) {
@@ -231,7 +253,7 @@ export async function loadScene(canvas) {
     context.setTransform(pixelWidth / width, 0, 0, pixelHeight / height, 0, 0);
     context.imageSmoothingEnabled = true;
     context.drawImage(background, 0, 0, width, height);
-    game.queue.forEach((student, index) => frame(`line_${student}`, ...layout.queueRects[index]));
+    game.queue.forEach((student, index) => frame(`line_${student}`, ...queueRects[index]));
     drawOrder(game, reducedMotion);
     layout.columns.forEach((food, index) => frame(`pan_${food}`, ...layout.panRects[index]));
     drawHand(game.hand, game.time);
@@ -245,7 +267,7 @@ export async function loadScene(canvas) {
     });
     drawHud(game.secondsLeft, game.score);
     drawVisitorMessage(game);
-    if (game.combo) drawCombo(game.combo);
+    drawCombo(game);
   }
 
   return { layout, resultLayout, cookUrl: assetUrl(RESULT_COOK), draw };
