@@ -26,6 +26,10 @@
     210,
     251
   ],
+  "victoryLabelAnchor": [
+    48,
+    453
+  ],
   "scoreUnit": "점",
   "scoreUnitPlacement": "after measured numeric text, 14 px gap; scale score to fit content width 624",
   "cookRect": [
@@ -35,6 +39,12 @@
     575
   ],
   "cookFit": "contain bottom right",
+  "victoryCookRect": [
+    258,
+    482,
+    414,
+    568
+  ],
   "bestLabelAnchor": [
     48,
     566

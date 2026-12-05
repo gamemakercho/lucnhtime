@@ -76,18 +76,26 @@ function positionInterface() {
   place(byId('score-label'), resultLayout.scoreLabelAnchor);
   place(byId('new-record'), resultLayout.recordBadgeAnchor);
   place(byId('score-row'), resultLayout.scoreAnchor);
+  place(byId('victory-label'), resultLayout.victoryLabelAnchor);
   place(byId('best-label'), resultLayout.bestLabelAnchor);
   place(byId('best-row'), resultLayout.bestValueAnchor);
   place(byId('tray-label'), resultLayout.trayLabelAnchor);
   place(byId('tray-row'), resultLayout.trayCountAnchor);
   place(byId('streak-label'), resultLayout.streakLabelAnchor);
   place(byId('streak-row'), resultLayout.streakCountAnchor);
-  place(byId('result-cook'), resultLayout.cookRect);
   place(byId('retry-button'), resultLayout.retryRect);
   byId('result-title').textContent = resultLayout.title;
   byId('score-unit').textContent = resultLayout.scoreUnit;
   byId('retry-button').textContent = resultLayout.retryLabel;
-  byId('result-cook').src = scene.cookUrl;
+}
+
+function showResultArtwork(victory) {
+  byId('result-screen').classList.toggle('special-result', victory);
+  byId('victory-label').hidden = !victory;
+  const image = byId('result-cook');
+  image.alt = victory ? '국자를 번쩍 들고 가득 찬 식판을 내미는 조리사' : '의자에 앉아 수건으로 땀을 닦으며 국자를 든 조리사';
+  image.src = victory ? scene.victoryUrl : scene.cookUrl;
+  place(image, victory ? scene.resultLayout.victoryCookRect : scene.resultLayout.cookRect);
 }
 
 function fitScore() {
@@ -128,8 +136,10 @@ function syncInterface() {
   canvas.hidden = game.phase === 'result';
 
   if (game.phase === 'result') {
+    const victory = game.score >= victoryThreshold;
     sound.stop();
-    if (!document.hidden) sound.effect(game.score >= victoryThreshold ? 'victory' : 'finish');
+    if (!document.hidden) sound.effect(victory ? 'victory' : 'finish');
+    showResultArtwork(victory);
     recordCompletedGame();
     byId('result-score').textContent = scoreFormat.format(game.score);
     byId('result-trays').textContent = scoreFormat.format(game.completedTrays);

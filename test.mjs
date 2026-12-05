@@ -23,6 +23,11 @@ function finishTray(game, now) {
   return next;
 }
 
+function finishTrays(game, count, now = 0) {
+  for (let tray = 0; tray < count; tray++) now = finishTray(game, now);
+  return now;
+}
+
 test('every permitted total and split is available at each difficulty boundary', () => {
   for (const [student, [min, max]] of Object.entries(ORDER_RANGES)) {
     for (const [turn, cap] of [[1, min], [5, min], [6, min + 2], [10, min + 2], [11, max]]) {
@@ -155,10 +160,13 @@ test('normal portions queued before timeout can still finish a clean tray', () =
 test('the visitor rolls on new orders, once per round, and preserves the queue', () => {
   let rolls = 0;
   const game = start([1, 1, 1], () => { rolls++; return 0; });
+  const fifth = finishTrays(game, 4);
   const initialQueue = [...game.queue];
   assert.equal(rolls, 0);
-  assert.equal(game.order.student, 'ribbon');
-  const arrival = finishTray(game, 0);
+  assert.equal(game.order.id, 5);
+  assert.equal(game.order.visitor, undefined);
+  const arrival = finishTray(game, fifth);
+  assert.equal(game.order.id, 6);
   assert.equal(rolls, 1);
   assert.equal(game.order.visitor, true);
   assert.equal(game.visitorSeen, true);
@@ -167,32 +175,39 @@ test('the visitor rolls on new orders, once per round, and preserves the queue',
   assert.equal(game.order.student, initialQueue.at(-1));
   finishTray(game, now);
   assert.equal(rolls, 1);
-  game.start(3_000);
+  game.start(10_000);
   assert.equal(game.visitorSeen, false);
   assert.equal(game.visitorBonusAt, null);
   assert.equal(rolls, 1);
-  finishTray(game, 3_000);
+  finishTrays(game, 5, 10_000);
   assert.equal(rolls, 2);
   assert.equal(game.order.visitor, true);
 });
 
-test('visitor chance increases by 1.5 points per full tray and caps at 100 percent', () => {
-  assert.deepEqual([0, 1, 2, 3, 10, 66, 67, 100].map(n => visitorChance(n, false)), [0, 0.015, 0.03, 0.045, 0.15, 0.99, 1, 1]);
+test('visitor chance starts at stage six and caps at 100 percent', () => {
+  assert.deepEqual([0, 1, 5, 6, 7, 8, 11, 71, 72, 100].map(stage => visitorChance(stage, false)), [0, 0, 0, 0.015, 0.03, 0.045, 0.09, 0.99, 1, 1]);
   assert.equal(visitorChance(100, true), 0);
   const rolls = [0.015, 0.03, 0.044999];
-  const game = start([1, 1, 1], () => rolls.shift());
-  let now = finishTray(game, 0);
-  assert.equal(game.order.visitor, undefined);
-  now = finishTray(game, now);
-  assert.equal(game.order.visitor, undefined);
+  const game = new LunchRushGame({ nextOrder: () => [1, 1, 1], visitorRandom: () => rolls.shift() });
+  assert.equal(rolls.length, 3);
+  game.start(0);
+  let now = finishTrays(game, 4);
+  assert.equal(rolls.length, 3);
+  for (const stage of [6, 7]) {
+    now = finishTray(game, now);
+    assert.equal(game.order.id, stage);
+    assert.equal(game.order.visitor, undefined);
+  }
   finishTray(game, now);
+  assert.equal(game.order.id, 8);
   assert.equal(game.order.visitor, true);
   assert.equal(rolls.length, 0);
 });
 
 test('the seventh visitor portion resets the combo and charges the normal overflow penalty', () => {
   const game = start([1, 1, 1], () => 0);
-  const now = finishTray(game, 0);
+  const now = finishTrays(game, 5);
+  const priorScore = game.score;
   const { geometry, slots } = game.order;
   assert.equal(geometry, SLOT_GEOMETRY);
   assert.deepEqual(slots.map(row => row.length), [6, 6, 6]);
@@ -203,18 +218,17 @@ test('the seventh visitor portion resets the combo and charges the normal overfl
   assert.equal(geometry.bottomCenter - game.overflow.slot * geometry.pitch, 75);
   assert.equal(game.falls.length, 6);
   assert.equal(game.serve(1, now + OVERFLOW_LOCK_MS - 1), null);
-  assert.equal(game.score, 90);
+  assert.equal(game.score, priorScore + 10);
   const before = game.score;
   finishTray(game, now + OVERFLOW_LOCK_MS);
   assert.equal(game.score - before, 270);
   assert.equal(game.streak, 0);
-  assert.equal(game.completedStudents, 1);
+  assert.equal(game.completedStudents, 5);
 });
 
 test('visitor earns 330 plus combo once and the success animation takes 410 ms', () => {
-  const rolls = [0.5, 0];
-  const game = start([4, 4, 3], () => rolls.shift());
-  const now = finishTray(game, finishTray(game, 0));
+  const game = start([4, 4, 3], () => 0);
+  const now = finishTrays(game, 5);
   const { order } = game;
   const nextStudent = game.queue.at(-1);
   const before = game.score;
@@ -223,9 +237,9 @@ test('visitor earns 330 plus combo once and the success animation takes 410 ms',
   }
   const landedAt = now + FALL_MS;
   game.update(landedAt);
-  assert.deepEqual([game.score - before, game.completedTrays, game.streak, game.bestStreak], [360, 3, 3, 3]);
+  assert.deepEqual([game.score - before, game.completedTrays, game.streak, game.bestStreak], [390, 6, 6, 6]);
   assert.equal(game.visitorBonusAt, landedAt);
-  assert.deepEqual(game.combo, { at: landedAt, streak: 3, bonus: 30 });
+  assert.deepEqual(game.combo, { at: landedAt, streak: 6, bonus: 60 });
   const cutoff = landedAt + 410;
   assert.equal(order.exitAt, landedAt + 125);
   assert.equal(game.serve(0, cutoff - 1), null);
@@ -233,7 +247,7 @@ test('visitor earns 330 plus combo once and the success animation takes 410 ms',
   assert.equal(game.falls.length, 0);
   game.update(cutoff);
   assert.equal(game.order.student, nextStudent);
-  assert.equal(game.score - before, 360);
+  assert.equal(game.score - before, 390);
   assert.equal(game.visitorBonusAt, landedAt);
   game.update(landedAt + VISITOR_BONUS_MS);
   assert.equal(game.visitorBonusAt, null);
@@ -241,7 +255,8 @@ test('visitor earns 330 plus combo once and the success animation takes 410 ms',
 
 test('time-up settles a final visitor tray without rolling or opening another order', () => {
   const game = start([1, 1, 1], () => 0);
-  finishTray(game, 0);
+  finishTrays(game, 5);
+  const priorScore = game.score;
   const id = game.order.id;
   for (let column = 0; column < 3; column++) {
     for (let portion = 0; portion < 6; portion++) game.serve(column, DURATION_MS - 50);
@@ -249,7 +264,7 @@ test('time-up settles a final visitor tray without rolling or opening another or
   assert.equal(game.serve(0, DURATION_MS - 50), null);
   assert.equal(game.serve(0, DURATION_MS), null);
   game.update(DURATION_MS + FALL_MS);
-  assert.deepEqual([game.phase, game.score, game.completedTrays, game.streak, game.order.id], ['result', 410, 2, 2, id]);
+  assert.deepEqual([game.phase, game.score, game.completedTrays, game.streak, game.order.id], ['result', priorScore + 390, 6, 6, id]);
 });
 
 test('athlete completion pays the 10% base multiplier only once and excludes the combo bonus', () => {
@@ -284,5 +299,10 @@ test('sound events are emitted once on landing, tray completion and visitor arri
   assert.deepEqual(effects, ['land', 'land', 'tray']);
   game.update(FALL_MS + TRAY_HOLD_MS + EXIT_MS);
   game.update(FALL_MS + TRAY_HOLD_MS + EXIT_MS + 1);
-  assert.deepEqual(effects, ['land', 'land', 'tray', 'visitor']);
+  assert.deepEqual(effects, ['land', 'land', 'tray']);
+  const beforeSixth = finishTrays(game, 3, FALL_MS + TRAY_HOLD_MS + EXIT_MS + 1);
+  effects.length = 0;
+  const sixth = finishTray(game, beforeSixth);
+  game.update(sixth + 1);
+  assert.deepEqual(effects, ['land', 'land', 'combo', 'visitor']);
 });

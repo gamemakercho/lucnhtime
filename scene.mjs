@@ -4,6 +4,7 @@ import {
 
 const assets = new URL('./assets/', import.meta.url);
 const RESULT_COOK = 'ending/cook_tired.png';
+const RESULT_VICTORY = 'cook_victory.png';
 const toolsByColumn = ['paddle', 'ladle', 'tongs'];
 const hudFont = '700 34px Arial, sans-serif';
 const numberFormat = new Intl.NumberFormat('ko-KR');
@@ -55,13 +56,14 @@ export async function loadScene(canvas) {
     frames[name] = { ...bounds, sheet: `reactions/${reactions.sheet}` };
   }
   const sheetPaths = [...new Set(Object.values(frames).map(frame => frame.sheet))];
-  const [background, , overflowCross, visitor, loadedSheets, happySprites] = await Promise.all([
+  const [background, overflowCross, visitor, loadedSheets, happySprites] = await Promise.all([
     loadImage(layout.background),
-    loadImage(RESULT_COOK),
     loadImage('reactions/overflow_x.png'),
     loadImage('visitors/kkaman_nureongi.png'),
     Promise.all(sheetPaths.map(async path => [path, await loadImage(path)])),
     Promise.all(Object.entries(happyImages).map(async ([name, path]) => [name, await loadImage(path)])),
+    loadImage(RESULT_COOK),
+    loadImage(RESULT_VICTORY),
   ]);
   const sheets = new Map(loadedSheets);
   const happy = new Map(happySprites);
@@ -270,5 +272,5 @@ export async function loadScene(canvas) {
     drawCombo(game);
   }
 
-  return { layout, resultLayout, cookUrl: assetUrl(RESULT_COOK), draw };
+  return { layout, resultLayout, cookUrl: assetUrl(RESULT_COOK), victoryUrl: assetUrl(RESULT_VICTORY), draw };
 }

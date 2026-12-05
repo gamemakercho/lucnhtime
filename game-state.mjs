@@ -43,8 +43,8 @@ export function sampleOrder(student, studentNumber, random = Math.random) {
   return [...splits[Math.floor(random() * splits.length)]];
 }
 
-export function visitorChance(completedTrays, visitorSeen) {
-  return visitorSeen ? 0 : Math.min(completedTrays * 1.5, 100) / 100;
+export function visitorChance(stage, visitorSeen) {
+  return visitorSeen ? 0 : Math.min(100, Math.max(0, (stage - 5) * 1.5)) / 100;
 }
 
 function createOrder(id, student, amounts) {
@@ -221,7 +221,7 @@ export class LunchRushGame {
 
   advanceOrder() {
     const id = this.order.id + 1;
-    const chance = visitorChance(this.completedTrays, this.visitorSeen);
+    const chance = visitorChance(id, this.visitorSeen);
     if (chance > 0 && this.visitorRandom() < chance) {
       this.visitorSeen = true;
       this.order = createVisitorOrder(id, this.time);

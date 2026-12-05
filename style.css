@@ -169,6 +169,11 @@ button:focus-visible { outline: 0.65cqw solid #fff8d7; outline-offset: -1.3cqw; 
 .title-rule { top: 14.844%; }
 .score-rule { top: 35.313%; height: 0.28cqw; background: var(--rule); }
 .retry-rule { top: 82.578%; }
+.special-result { background: #fff3cc; }
+.special-result .score-row { color: #8d3d20; }
+.special-result .score-rule { top: 37.5%; background: #ba7b42; }
+.special-result .retry-rule { background: #ba7b42; }
+.victory-label { transform: translateY(-50%); padding: 0.8cqw 2cqw; background: #862f24; color: #fff9df; font-size: 3.9cqw; line-height: 1.2; font-weight: 900; white-space: nowrap; }
 
 #retry-dialog { width: min(84vw, 360px); max-width: calc(100% - 32px); padding: 22px; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); }
 #retry-dialog::backdrop { background: rgb(16 42 40 / 66%); }
