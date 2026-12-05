@@ -13,6 +13,7 @@
     <div class="game-area">
       <div id="stage" class="stage" data-phase="loading" tabindex="-1">
         <canvas id="scene" width="720" height="1280" aria-label="급식실 배식 화면"></canvas>
+        <button id="game-sound" class="sound-toggle" type="button" aria-label="게임 소리" aria-pressed="true" hidden>소리 켬</button>
         <div id="food-controls" class="game-layer" role="group" aria-label="배식 버튼" hidden>
           <button class="food-button" type="button" data-column="0" aria-label="밥" aria-keyshortcuts="ArrowLeft"></button>
           <button class="food-button" type="button" data-column="1" aria-label="국" aria-keyshortcuts="ArrowDown"></button>
@@ -28,7 +29,10 @@
           <img id="start-art" src="./assets/start_illustration.webp" alt="조리사와 학생들이 급식실에서 웃으며 식판을 내미는 모습" draggable="false">
           <h1 id="game-title">급식실 타이쿤</h1>
           <div class="start-controls">
-            <p class="menu-record">개인 최고 기록 <strong id="menu-record">0점</strong></p>
+            <div class="menu-status">
+              <p class="menu-record">개인 최고 기록 <strong id="menu-record">0점</strong></p>
+              <button id="menu-sound" class="sound-toggle" type="button" aria-label="게임 소리" aria-pressed="true">소리 켬</button>
+            </div>
             <div class="menu-actions">
               <button id="guide-button" class="action secondary" type="button">게임 방법</button>
               <button id="start-button" class="action" type="button">배식 시작</button>
@@ -78,6 +82,13 @@
           <div class="result-rule retry-rule" aria-hidden="true"></div>
           <button id="retry-button" class="result-anchor action" type="button">다시 배식하기</button>
         </section>
+        <dialog id="retry-dialog" aria-labelledby="retry-title">
+          <h2 id="retry-title">다시 하시겠습니까?</h2>
+          <div class="retry-options">
+            <button id="retry-yes" class="action" type="button">예</button>
+            <button id="retry-no" class="action secondary" type="button" autofocus>아니오</button>
+          </div>
+        </dialog>
       </div>
     </div>
   </main>

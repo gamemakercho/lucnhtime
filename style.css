@@ -113,8 +113,11 @@ button:focus-visible { outline: 0.65cqw solid #fff8d7; outline-offset: -1.3cqw; 
   background: var(--ink);
   border-top: 1px solid #cda450;
 }
-.menu-record { display: flex; justify-content: center; align-items: baseline; gap: 2cqw; margin: 0 0 3cqw; font-size: 4.25cqw; }
+.menu-status { display: flex; align-items: center; justify-content: space-between; gap: 2cqw; margin-bottom: 2.5cqw; }
+.menu-record { display: flex; align-items: baseline; gap: 2cqw; margin: 0; font-size: 4.25cqw; }
 .menu-record strong { color: #ffcf61; font-variant-numeric: tabular-nums; }
+.sound-toggle { flex: none; min-height: 44px; padding: 0 2.5cqw; border: 1px solid currentColor; border-radius: 4px; background: transparent; color: inherit; font-size: 3.9cqw; font-weight: 750; white-space: nowrap; touch-action: manipulation; }
+#game-sound { position: absolute; z-index: 1; top: 65.3%; right: 2.4cqw; background: var(--ink); color: #fff3cc; }
 .menu-actions { display: grid; grid-template-columns: 1fr 1.65fr; gap: 2.2cqw; }
 .menu-actions .action { font-size: 4.65cqw; min-height: 12.5cqw; }
 .menu-actions .secondary { border: 1px solid currentColor; background: transparent; color: inherit; }
@@ -166,3 +169,11 @@ button:focus-visible { outline: 0.65cqw solid #fff8d7; outline-offset: -1.3cqw; 
 .title-rule { top: 14.844%; }
 .score-rule { top: 35.313%; height: 0.28cqw; background: var(--rule); }
 .retry-rule { top: 82.578%; }
+
+#retry-dialog { width: min(84vw, 360px); max-width: calc(100% - 32px); padding: 22px; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); }
+#retry-dialog::backdrop { background: rgb(16 42 40 / 66%); }
+#retry-title { margin: 0 0 18px; text-align: center; font-size: clamp(19px, 5vw, 24px); }
+.retry-options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.retry-options .action { min-height: 44px; padding: 0 6px; font-size: 16px; }
+.retry-options .secondary { border: 1px solid currentColor; background: transparent; color: var(--ink); }
+.retry-options .secondary:focus-visible { outline-color: #ac572c; }

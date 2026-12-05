@@ -73,11 +73,13 @@ export class LunchRushGame {
     nextOrder = sampleOrder,
     appearanceRandom = Math.random,
     visitorRandom = Math.random,
+    onEffect = () => {},
   } = {}) {
     this.random = random;
     this.nextOrder = nextOrder ?? sampleOrder;
     this.appearanceRandom = appearanceRandom;
     this.visitorRandom = visitorRandom;
+    this.onEffect = onEffect;
     this.reset('ready', 0, 0);
   }
 
@@ -210,6 +212,9 @@ export class LunchRushGame {
         this.completedTrays += 1;
         this.order.completedAt = landsAt;
         this.order.exitAt = landsAt + TRAY_HOLD_MS;
+        this.onEffect(bonus > 0 ? 'combo' : 'tray');
+      } else {
+        this.onEffect('land');
       }
     }
   }
@@ -220,6 +225,7 @@ export class LunchRushGame {
     if (chance > 0 && this.visitorRandom() < chance) {
       this.visitorSeen = true;
       this.order = createVisitorOrder(id, this.time);
+      this.onEffect('visitor');
     } else {
       const nextStudent = this.queue.at(-1);
       const studentNumber = this.completedStudents + 1;

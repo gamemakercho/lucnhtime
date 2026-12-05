@@ -1,20 +1,26 @@
 import { LunchRushGame } from './game-state.mjs';
 import { loadScene } from './scene.mjs';
+import { LunchAudio } from './audio.js';
 
 const byId = (id) => document.getElementById(id);
 const stage = byId('stage');
 const canvas = byId('scene');
 const controls = byId('food-controls');
 const foodButtons = [...controls.querySelectorAll('button')];
+const soundButtons = [byId('menu-sound'), byId('game-sound')];
+const retryDialog = byId('retry-dialog');
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const scoreFormat = new Intl.NumberFormat('ko-KR');
 const arrows = ['ArrowLeft', 'ArrowDown', 'ArrowRight'];
+const servingSounds = ['rice', 'soup', 'side'];
 const pointers = new Map();
 const flashes = [null, null, null];
 const pressDuration = 75;
 const recordKey = 'lunchrush-personal-best-v1';
+const victoryThreshold = 5_000;
+const sound = new LunchAudio(new URL('./assets/lunch_rush_loop.wav', import.meta.url));
 
-export const game = new LunchRushGame();
+export const game = new LunchRushGame({ onEffect: name => sound.effect(name) });
 let scene;
 let animationFrame = null;
 let displayedOrder;
@@ -117,10 +123,13 @@ function syncInterface() {
   byId('guide-screen').hidden = true;
   byId('pause-screen').hidden = game.phase !== 'paused';
   byId('result-screen').hidden = game.phase !== 'result';
+  byId('game-sound').hidden = game.phase !== 'playing';
   controls.hidden = game.phase !== 'playing';
   canvas.hidden = game.phase === 'result';
 
   if (game.phase === 'result') {
+    sound.stop();
+    if (!document.hidden) sound.effect(game.score >= victoryThreshold ? 'victory' : 'finish');
     recordCompletedGame();
     byId('result-score').textContent = scoreFormat.format(game.score);
     byId('result-trays').textContent = scoreFormat.format(game.completedTrays);
@@ -159,6 +168,7 @@ function serve(column, source) {
   syncInterface();
   if (outcome === 'served' || outcome === 'mistake') {
     flashes[column] = { source, until: now + pressDuration };
+    sound.effect(outcome === 'mistake' ? 'overflow' : servingSounds[column]);
   }
   draw();
   scheduleFrame();
@@ -168,6 +178,7 @@ function begin() {
   if (!scene || document.hidden || (game.phase !== 'ready' && game.phase !== 'result')) return;
   cancelPresses();
   game.start(performance.now());
+  sound.start(true);
   draw();
   stage.focus({ preventScroll: true });
   scheduleFrame();
@@ -183,6 +194,7 @@ function showGuide(open) {
 function pauseIfRunning() {
   if (!scene) return;
   game.pause(performance.now());
+  sound.stop(game.phase === 'paused');
   if (animationFrame !== null) {
     cancelAnimationFrame(animationFrame);
     animationFrame = null;
@@ -247,14 +259,37 @@ function redrawLayout() {
 
 new ResizeObserver(redrawLayout).observe(stage);
 reduceMotion.addEventListener('change', redrawLayout);
+function showSoundSetting() {
+  for (const button of soundButtons) {
+    button.textContent = sound.muted ? '소리 끔' : '소리 켬';
+    button.setAttribute('aria-pressed', String(!sound.muted));
+  }
+}
+
+soundButtons.forEach(button => button.addEventListener('click', () => {
+  sound.setMuted(!sound.muted);
+  showSoundSetting();
+  if (!sound.muted && game.phase === 'playing' && !document.hidden) sound.start();
+}));
+showSoundSetting();
+
 byId('start-button').addEventListener('click', begin);
 byId('guide-start').addEventListener('click', begin);
 byId('guide-button').addEventListener('click', () => showGuide(true));
 byId('guide-back').addEventListener('click', () => showGuide(false));
-byId('retry-button').addEventListener('click', begin);
+byId('retry-button').addEventListener('click', () => {
+  if (game.phase === 'result' && !retryDialog.open) retryDialog.showModal();
+});
+byId('retry-no').addEventListener('click', () => retryDialog.close());
+byId('retry-yes').addEventListener('click', () => {
+  if (game.phase !== 'result' || !retryDialog.open) return;
+  retryDialog.close();
+  begin();
+});
 byId('continue-button').addEventListener('click', () => {
   if (!scene || document.hidden || game.phase !== 'paused') return;
   game.resume(performance.now());
+  sound.start();
   draw();
   stage.focus({ preventScroll: true });
   scheduleFrame();

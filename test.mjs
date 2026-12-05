@@ -269,3 +269,20 @@ test('athlete completion pays the 10% base multiplier only once and excludes the
   game.update(now + 2 * FALL_MS + 410);
   assert.equal(game.score - before, 220 + 70);
 });
+
+test('sound events are emitted once on landing, tray completion and visitor arrival', () => {
+  const effects = [];
+  const game = new LunchRushGame({ nextOrder: () => [1, 1, 1], visitorRandom: () => 0, onEffect: name => effects.push(name) });
+  game.start(0);
+  game.serve(0, 0);
+  game.serve(1, 0);
+  game.serve(2, 0);
+  game.update(FALL_MS - 1);
+  assert.deepEqual(effects, []);
+  game.update(FALL_MS);
+  game.update(FALL_MS + 1);
+  assert.deepEqual(effects, ['land', 'land', 'tray']);
+  game.update(FALL_MS + TRAY_HOLD_MS + EXIT_MS);
+  game.update(FALL_MS + TRAY_HOLD_MS + EXIT_MS + 1);
+  assert.deepEqual(effects, ['land', 'land', 'tray', 'visitor']);
+});
